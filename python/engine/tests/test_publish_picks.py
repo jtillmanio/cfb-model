@@ -727,6 +727,48 @@ def test_a_clock_before_a_pick_already_made_is_refused(world: World, picked: int
     assert len(_rows(world.conn, world.version)) == 1
 
 
+def test_a_contest_pick_stamped_after_the_clock_does_not_refuse(world: World, picked: int) -> None:
+    """The guard keeps a market pick from landing in the past of another market pick. A contest
+    pick (written by the contest import's confirm on the API's clock, D-174) is never a current
+    market pick, so one stamped after the writer's clock must not refuse the run."""
+    prediction = world.conn.execute(
+        text("SELECT prediction_id FROM picks WHERE game_id = :g"), {"g": picked}
+    ).scalar_one()
+    user = world.conn.execute(
+        text("INSERT INTO users (github_id) VALUES (987654321) RETURNING id")
+    ).scalar_one()
+    contest = world.conn.execute(
+        text(
+            "INSERT INTO contests (user_id, name, platform, season, rules)"
+            " VALUES (:u, 'pytest contest', 'pytest', :s, CAST('{}' AS jsonb)) RETURNING id"
+        ),
+        {"u": user, "s": SEASON},
+    ).scalar_one()
+    stamped = LATER + timedelta(hours=1)
+    line = world.conn.execute(
+        text(
+            "INSERT INTO contest_lines (contest_id, period, game_id, spread_home, captured_at,"
+            " source) VALUES (:c, :w, :g, -3, :at, 'paste') RETURNING id"
+        ),
+        {"c": contest, "w": WEEK, "g": picked, "at": stamped},
+    ).scalar_one()
+    world.conn.execute(
+        text(
+            "INSERT INTO picks (prediction_id, model_version_id, game_id, contest_line_id, market,"
+            " side, line, model_prob, edge_pts, expected_value, stake_units, created_at)"
+            " VALUES (:p, :v, :g, :l, 'spread', 'home', -3, 0.6, 7, 0.2, 1, :at)"
+        ),
+        {"p": prediction, "v": world.version, "g": picked, "l": line, "at": stamped},
+    )
+    _line(world.conn, picked, "DraftKings", LATER - timedelta(minutes=30), -8.0)
+
+    summary = world.write(LATER)
+
+    assert summary.passes == 1  # at −8 the edge is 2: the market pick is re-evaluated to a pass
+    market = [r for r in _rows(world.conn, world.version) if r.contest_line_id is None]
+    assert [(r.side, r.created_at) for r in market] == [("home", NOW), (None, LATER)]
+
+
 def test_a_prediction_with_no_margin_sd_is_refused(world: World) -> None:
     game_id = _game(world.conn, world.team(), world.team())
     _prediction(world.conn, world.run, world.version, game_id, 10.0, sd=None)
