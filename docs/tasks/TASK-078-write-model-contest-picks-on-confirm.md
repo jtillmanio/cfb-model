@@ -1,7 +1,7 @@
 ---
 id: TASK-078
 title: Write the model's contest picks when a contest import is confirmed
-status: In progress
+status: Review
 depends_on: [TASK-071]
 size: M
 model: opus
@@ -30,10 +30,10 @@ Every confirmed contest paste also records the model's pick on each slate game i
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB and the clock at Thu 2026-10-08 10:00 PM ET, confirming the Week 6 paste inserts exactly 6 `picks` rows with a `contest_line_id`, one per CFB slate game, and none for the 4 NFL games. Each row's `contest_line_id` is the line that confirm inserted, its side and `model_prob` equal the side and `cover_prob` that `GET /contests/{id}` returns for that game, its `expected_value` is 2 × `model_prob` − 1, its `tier` is NULL and its `created_at` is the confirm's time (test).
-- [ ] AC-2: After that confirm, `contest_results`' model rows for the shown version and Week 6 are the 4 games the page marks `top_n`: Texas vs Oklahoma, Ole Miss @ LSU, Purdue @ Ohio State and Colorado @ BYU (test).
-- [ ] AC-3: A confirm the API refuses (422 `unresolved`) writes no pick, and a game at or past its cutoff when confirm runs gets no pick (test).
-- [ ] AC-4: A second confirm before the first kickoff with one line changed writes a new pick on each new contest line, and `contest_results`' top N reads the newest ones (test).
+- [x] AC-1: Given the seeded DB and the clock at Thu 2026-10-08 10:00 PM ET, confirming the Week 6 paste inserts exactly 6 `picks` rows with a `contest_line_id`, one per CFB slate game, and none for the 4 NFL games. Each row's `contest_line_id` is the line that confirm inserted, its side and `model_prob` equal the side and `cover_prob` that `GET /contests/{id}` returns for that game, its `expected_value` is 2 × `model_prob` − 1, its `tier` is NULL and its `created_at` is the confirm's time (test).
+- [x] AC-2: After that confirm, `contest_results`' model rows for the shown version and Week 6 are the 4 games the page marks `top_n`: Texas vs Oklahoma, Ole Miss @ LSU, Purdue @ Ohio State and Colorado @ BYU (test).
+- [x] AC-3: A confirm the API refuses (422 `unresolved`) writes no pick, and a game at or past its cutoff when confirm runs gets no pick (test).
+- [x] AC-4: A second confirm before the first kickoff with one line changed writes a new pick on each new contest line, and `contest_results`' top N reads the newest ones (test).
 
 ## Out of scope
 
@@ -56,6 +56,11 @@ Every confirmed contest paste also records the model's pick on each slate game i
 ## Follow-ups
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
+
+- Candidate decision: how the model's contest picks are written on confirm, the FCS check in the API, the re-rate and version-switch gaps, `api/users.py` → docs/decisions.md § D-181
+- Schema review R1 (MINOR): the market writer's clock guard counted contest picks, so a confirm could refuse a market publish → not tracked: fixed in PR #181 at the owner's request and merged into this branch (plan revision 1)
+- Schema review R1 (MINOR): a model-version switch between a paste and the first kickoff leaves the new version with no contest picks that week → docs/decisions.md § D-181
+- A local e2e run commits contest picks, so two fixture tests stopped holding on a local test DB → not tracked: done in this PR (plan revision 2); the three tests that also fail after e2e are already described in TASK-080's Context
 
 ## Plan
 
@@ -91,13 +96,16 @@ Approved 2026-11-30. No schema change: `picks` already holds a contest pick (D-1
 
 _Filled by /implement-task. One line per round._
 
+- Round 1: Verify R1 PASS (3 TASK-080 local failures, also on main) | Audit R1 PASS | Spec R1 APPROVE | Schema R1 APPROVE (2 MINOR)
+- Round 2 (plan revisions 1-2): Verify R2 PASS (same 3 TASK-080 failures) | Audit R2 PASS (run inline, not independent: test-auditor refused the owner's untracked `.playwright-mcp/`) | Spec R2 APPROVE | Schema R2 APPROVE
+
 ## Blocked
 
 _Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2
+- Review rounds: 2
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 2
