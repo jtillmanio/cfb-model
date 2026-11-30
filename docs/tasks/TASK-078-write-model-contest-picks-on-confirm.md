@@ -83,6 +83,10 @@ Approved 2026-11-30. No schema change: `picks` already holds a contest pick (D-1
 
 **Risks**: e2e journey 3 confirms through the API and will now write picks (its assertions don't read results; the read-only default-contest test never confirms). The page ranks probability then edge, the view probability then kickoff: they differ only on an exact probability tie.
 
+**Plan revision 1** (approved 2026-11-30, from schema review R1): the market writer's clock guard (`engine/publish/picks.py` `_newest_pick`) counted contest picks, so a confirm committing contest picks after the engine read its clock would refuse a market publish. Fixed in its own PR (#181, branch `fix/newest-pick-guard-skips-contest-picks`) at the owner's request, merged into this branch. D-181 also notes a model-version switch between a paste and the first kickoff (schema review R1, MINOR).
+
+**Plan revision 2** (approved 2026-11-30): a local e2e run now commits model contest picks through journey 3's confirm, so two tests that assumed the fixture's picks alone fail on a local test DB: `engine/tests/test_fixture_seed.py::test_a_reseed_adds_no_contest_games_or_model_picks` counts only the fixture contest's contest picks, and `db/tests/test_current_picks.py`'s `assert_one_game_read_uses_an_index` reads the game's id from `games`. What each checks is unchanged.
+
 ## Review log
 
 _Filled by /implement-task. One line per round._

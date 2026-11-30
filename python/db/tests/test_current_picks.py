@@ -171,11 +171,9 @@ def test_seeded_week_6_has_nine_current_picks(db_conn: Connection):
 def assert_one_game_read_uses_an_index(conn: Connection, view: str) -> None:
     """AC-6: one game's picks are read through an index on picks that names the game, never a
     sequential scan of every pick (sequential scans priced out, so one that remains is forced)."""
+    # The game itself, not its picks: a local e2e run's confirms add contest picks on it (TASK-078).
     game_id = conn.execute(
-        text(
-            "SELECT p.game_id FROM picks p JOIN games g ON g.id = p.game_id"
-            " WHERE g.source_id = '2026-w6-miss-lsu'"
-        )
+        text("SELECT id FROM games WHERE source = 'fixture' AND source_id = '2026-w6-miss-lsu'")
     ).scalar_one()
 
     plan = m.explain(conn, f"SELECT * FROM {view} WHERE game_id = :g", {"g": game_id})

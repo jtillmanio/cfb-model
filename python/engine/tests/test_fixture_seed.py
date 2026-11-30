@@ -64,7 +64,13 @@ def test_a_reseed_adds_no_contest_games_or_model_picks(db_conn: Connection):
         text("SELECT id FROM sportsbooks WHERE source = 'fixture' AND source_id = 'consensus'")
     ).scalar_one()
     version_id = fixture._seed_versions(db_conn, fixture._load("models.json"))[picks["version"]]
-    count = text("SELECT count(*) FROM picks WHERE contest_line_id IS NOT NULL")
+    # The fixture contest's picks only: a local e2e run's confirms add contest picks on its own
+    # contests (TASK-078), which the test DB keeps.
+    count = text(
+        "SELECT count(*) FROM picks p JOIN contest_lines l ON l.id = p.contest_line_id"
+        " JOIN contests c ON c.id = l.contest_id JOIN users u ON u.id = c.user_id"
+        " WHERE u.github_id = 4242 AND c.name = 'Splash work league'"
+    )
     before = db_conn.execute(count).scalar_one()
 
     assert fixture._seed_contest_games(
