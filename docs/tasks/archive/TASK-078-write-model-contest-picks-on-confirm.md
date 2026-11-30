@@ -1,7 +1,7 @@
 ---
 id: TASK-078
 title: Write the model's contest picks when a contest import is confirmed
-status: Review
+status: Done
 depends_on: [TASK-071]
 size: M
 model: opus
