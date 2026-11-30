@@ -28,8 +28,9 @@ the end of `game_date` in Eastern time when TBA): the views would ignore it. Eve
 
 Insert-only (hard rule 2): the writer never updates or deletes a pick. `write_picks` runs in the
 caller's transaction, holding a lock on the version until it commits; `publish_picks` opens one
-on the target's direct URL. A clock earlier than a pick already made for the week's games is
-refused, as is a run that finished after it.
+on the target's direct URL. A clock earlier than a market pick already made for the week's games
+is refused, as is a run that finished after it; a contest pick, written on the API's clock by the
+contest import (D-174), never refuses it.
 """
 
 from __future__ import annotations
@@ -222,10 +223,12 @@ def _distribution(
 
 
 def _newest_pick(conn: Connection, version_id: int, game_ids: list[int]) -> datetime | None:
+    """The newest market pick for the games. Contest picks are left out: the contest import
+    writes them on the API's clock (D-174), and they are never a current market pick."""
     return conn.execute(
         text(
             "SELECT max(created_at) FROM picks WHERE model_version_id = :v"
-            " AND game_id = ANY(:games)"
+            " AND game_id = ANY(:games) AND contest_line_id IS NULL"
         ),
         {"v": version_id, "games": game_ids},
     ).scalar_one()
