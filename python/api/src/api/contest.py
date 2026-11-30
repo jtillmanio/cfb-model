@@ -26,11 +26,17 @@ removal on a game at or past its cutoff (`kickoff_at`, else the end of `game_dat
 time) is a 409 and writes nothing; so is a new pick past the contest's `picks_per_period`. A
 change of side soft-deletes the live entry and inserts one at the current contest line (D-033).
 Every row is stamped with the API's clock, as the import's snapshots are.
+
+**The model's contest picks** (`write_model_picks`, TASK-078) are written by the import's confirm,
+in its transaction, from the same per-game computation the page shows (`_models`): one pick per
+new contest line on a game still open, with a prediction and two FBS teams (D-047). A game with an
+FCS team keeps its model numbers on the page but never enters the top N, so the page's top N is
+what `contest_results` grades until the week's first kickoff.
 """
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Mapping, Sequence
+from collections.abc import Collection, Hashable, Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
@@ -45,6 +51,7 @@ from engine.core import (
     RankRow,
     blended_margin,
     displayed_prob,
+    expected_value,
     market_gap,
     rank,
 )
@@ -52,9 +59,9 @@ from engine.core.contest_rules import ContestRules
 from engine.core.spec import fixed
 
 from . import shell, slate
-from .contest_import import github_id, upsert_user
 from .shell import ShellOut
 from .slate import SlateTeamOut, SlateVenueOut
+from .users import github_id, upsert_user
 from .wave import Query
 
 Side = Literal["home", "away"]
@@ -295,8 +302,8 @@ GAMES_SQL = text(
     {_LINES},
     preds AS (
         SELECT DISTINCT ON (p.game_id)
-            p.game_id, p.pred_margin, p.margin_sd, p.model_run_id, r.week AS run_week,
-            r.season_type AS run_season_type
+            p.id AS prediction_id, p.game_id, p.pred_margin, p.margin_sd, p.model_run_id,
+            r.week AS run_week, r.season_type AS run_season_type
         FROM predictions p
         JOIN model_runs r ON r.id = p.model_run_id
         JOIN games g ON g.id = p.game_id
@@ -328,6 +335,7 @@ GAMES_SQL = text(
         {slate._team_columns("away", "awt", "aws", "ar")},
         mk.spread_home AS pulled_spread_home,
         gm.opening_spread_home, gm.closing_spread_home,
+        p.prediction_id, (SELECT id FROM shown) AS model_version_id,
         p.pred_margin, p.margin_sd, p.model_run_id
     FROM lines l
     JOIN games g ON g.id = l.game_id
@@ -461,6 +469,34 @@ def _model(
     return ContestModelOut(pred_margin=pred, edge=edge, side=side, cover_prob=prob)
 
 
+def _models(
+    games: Sequence[Row[Any]], rules_rows: Sequence[Row[Any]]
+) -> dict[int, ContestModelOut | None]:
+    """Each game's model against its contest line: the page's numbers, and the writer's. A game's
+    rules and margin distribution are its prediction's run's (`choices`, fitted params), else the
+    version's newest run's."""
+    runs: dict[int, tuple[Mapping[str, Any], PickRules | None]] = {}
+    for r in rules_rows:
+        if r.run_id is not None:
+            run_params: Mapping[str, Any] = r.fitted_params or {}
+            runs[r.run_id] = (run_params, slate._rules(r.spec, run_params))
+    version = rules_rows[0] if rules_rows else None
+    params: Mapping[str, Any] = (version.fitted_params or {}) if version else {}
+    version_rules = slate._rules(version.spec, params) if version else None
+    models: dict[int, ContestModelOut | None] = {}
+    for r in games:
+        run_params, run_rules = runs.get(r.model_run_id, (params, version_rules))
+        models[r.id] = _model(r, float(r.contest_spread_home), run_rules, run_params)
+    return models
+
+
+def _pickable(row: Row[Any]) -> bool:
+    """Whether the model may pick the game (D-047): both teams FBS that season. A team with no
+    division counts as not FBS, as `engine.sports.cfb.teams.pool_of` treats it; the rule is read
+    here from `team_seasons.division` because the API imports only `engine.core` (hard rule 5)."""
+    return row.home_division == "fbs" and row.away_division == "fbs"
+
+
 def _gap(gap: MarketGap) -> ContestMarketGapOut:
     return ContestMarketGapOut(points=gap.points, side=gap.side, implied_prob=gap.prob)
 
@@ -517,23 +553,14 @@ def page_from(found: Mapping[str, list[Row[Any]]], now: datetime) -> ContestPage
         raise _no_contest()
     c = found["contest"][0]
     rules = ContestRules.model_validate(c.rules)
-
-    runs: dict[int, tuple[Mapping[str, Any], PickRules | None]] = {}
-    for r in found["rules"]:
-        if r.run_id is not None:
-            run_params: Mapping[str, Any] = r.fitted_params or {}
-            runs[r.run_id] = (run_params, slate._rules(r.spec, run_params))
-    version = found["rules"][0] if found["rules"] else None
-    params: Mapping[str, Any] = (version.fitted_params or {}) if version else {}
-    version_rules = slate._rules(version.spec, params) if version else None
+    models = _models(found["games"], found["rules"])
 
     built: dict[Hashable, dict[str, Any]] = {}
     ranking: list[RankRow] = []
     for r in found["games"]:
         line = float(r.contest_spread_home)
         market = _market(r)
-        run_params, run_rules = runs.get(r.model_run_id, (params, version_rules))
-        model = _model(r, line, run_rules, run_params)
+        model = models[r.id]
         gap = None if model is not None or market is None else market_gap(line, market)
         locked = bool(r.started)
         built[r.id] = {
@@ -562,8 +589,11 @@ def page_from(found: Mapping[str, list[Row[Any]]], now: datetime) -> ContestPage
             "market_gap": None if gap is None else _gap(gap),
         }
         prob = model.cover_prob if model else gap.prob if gap else 0.5
+        # A game the model may not pick (an FCS team, D-047) shows its numbers but stays out of
+        # the top N, which is what contest_results grades (TASK-078).
+        may_pick = model is not None and _pickable(r)
         ranking.append(
-            RankRow(r.id, prob, model.edge if model else None, model is not None, locked, r.cutoff)
+            RankRow(r.id, prob, model.edge if model else None, may_pick, locked, r.cutoff)
         )
 
     games = [
@@ -772,6 +802,64 @@ def remove_entry(
     if started:
         raise _refuse("locked", "That game has kicked off; its pick is final.")
     _soft_delete(conn, live.id, now)
+
+
+EVEN_MONEY = 100  # a contest has no vig: its expected value is per unit at +100, 2p − 1
+
+_INSERT_PICK_SQL = text(
+    "INSERT INTO picks (prediction_id, model_version_id, game_id, contest_line_id, market, side,"
+    " line, price, model_prob, edge_pts, expected_value, tier, stake_units, created_at)"
+    " VALUES (:prediction_id, :model_version_id, :game_id, :contest_line_id, 'spread', :side,"
+    " :line, NULL, :model_prob, :edge_pts, :expected_value, NULL, 1, :created_at)"
+)
+
+
+def write_model_picks(
+    conn: Connection,
+    contest_id: int,
+    subject: str,
+    period: int,
+    now: datetime,
+    line_ids: Collection[int],
+) -> int:
+    """The model's contest picks for a confirmed paste (TASK-078, D-174), in the confirm's
+    transaction: one `picks` row on each new contest line (`line_ids`) whose game is still before
+    its cutoff, has a prediction from the shown version and has two FBS teams (D-047). The side,
+    probability and edge are the page's for the game, so what the page ranks into its top N is what
+    contest_results grades (D-171); no tier, 1 unit, no price, stamped with the API's clock.
+    Returns how many were written."""
+    if not line_ids:
+        return 0
+    found = {
+        name: list(conn.execute(sql, dict(params)).all())
+        for name, (sql, params) in queries(now, contest_id, subject, period).items()
+        if name in ("games", "rules")
+    }
+    models = _models(found["games"], found["rules"])
+    rows: list[dict[str, Any]] = []
+    for r in found["games"]:
+        model = models[r.id]
+        if r.contest_line_id not in line_ids or r.started or model is None or not _pickable(r):
+            continue
+        if not (r.contest_captured_at < r.cutoff and now < r.cutoff):  # hard rule 4
+            raise RuntimeError(f"game {r.id}: a contest pick at {now} isn't before {r.cutoff}")
+        rows.append(
+            {
+                "prediction_id": r.prediction_id,
+                "model_version_id": r.model_version_id,
+                "game_id": r.id,
+                "contest_line_id": r.contest_line_id,
+                "side": model.side,
+                "line": r.contest_spread_home,
+                "model_prob": model.cover_prob,
+                "edge_pts": model.edge,
+                "expected_value": expected_value(model.cover_prob, EVEN_MONEY),
+                "created_at": now,
+            }
+        )
+    if rows:
+        conn.execute(_INSERT_PICK_SQL, rows)
+    return len(rows)
 
 
 def add_standing(

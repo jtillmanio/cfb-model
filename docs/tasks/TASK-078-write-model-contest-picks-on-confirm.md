@@ -1,14 +1,14 @@
 ---
 id: TASK-078
 title: Write the model's contest picks when a contest import is confirmed
-status: Draft
+status: In progress
 depends_on: [TASK-071]
 size: M
 model: opus
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 0d8b919
 ---
 
 # TASK-078 — Write the model's contest picks when a contest import is confirmed
@@ -60,6 +60,28 @@ _Work noticed during this task and deliberately left out. Each bullet ends `→ 
 ## Plan
 
 _Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+
+Approved 2026-11-30. No schema change: `picks` already holds a contest pick (D-170), and the fixture's Week 6 has no model contest picks, so the new tests fail on the old code.
+
+**Steps**
+1. Move `github_id` and `upsert_user` from `contest_import.py` to a new `api/users.py` (`contest.py` imports them from `contest_import`, so the writer in `contest.py` called from `confirm` would be a cycle); `contest_import` re-imports them.
+2. Pull `page_from`'s per-game model computation into a helper the page and the writer share; `GAMES_SQL` also selects `p.id AS prediction_id` and the shown version's id. The page's output is unchanged.
+3. `contest.write_model_picks(conn, contest, subject, period, now, line_ids)`: runs `GAMES_SQL` and `RULES_SQL` for the week; one `picks` row per game whose newest line is one this confirm inserted, before its cutoff, with a model and both teams FBS: `market` spread, `line` the contest spread, `price` NULL, side and `model_prob` the page's side and `cover_prob`, `edge_pts`, `expected_value` = `core.expected_value(p, +100)` (2p − 1), `tier` NULL, `stake_units` 1, `created_at` now; one INSERT; asserts each row is before its game's cutoff.
+4. `confirm` calls it after `_insert_lines`, on the same connection and transaction; a 422 refusal raises before anything is written.
+5. FCS (D-047): the API checks `team_seasons.division` (already in `GAMES_SQL`): both sides `fbs`, an unlabelled side counting as not FBS as `pool_of` does. On the page an FCS game keeps its model numbers but ranks as no-model for the top N, so the page's `top_n` stays what `contest_results` grades. `pickable` stays out of `engine.core` (core is sport-free).
+6. Re-rate after a paste: accepted; the contest picks stay on the paste's prediction until the next paste (recorded in the decision).
+7. Docs: new D-### (FCS check in the API, the re-rate gap, `users.py`); `docs/model-guide.md` › Contest mode.
+
+**Files**: `python/api/src/api/users.py` (new; not in Files likely touched), `python/api/src/api/contest.py`, `python/api/src/api/contest_import.py`, `python/api/tests/test_api_contest_import.py`, `python/api/tests/test_api_contest.py` (FCS ranking; not in Files likely touched), `docs/decisions.md`, `docs/model-guide.md`, this task file.
+
+**Test strategy**
+- AC-1: `test_api_contest_import.py::test_confirm_writes_the_models_pick_on_each_cfb_game`
+- AC-2: `test_api_contest_import.py::test_contest_results_grades_the_pages_top_four`
+- AC-3: `test_confirm_with_an_unmatched_row_is_422_and_writes_nothing` (extended: no pick) and `test_a_game_past_its_cutoff_gets_no_pick` (Fri 9 PM ET, after UNLV @ Boise State's 8 PM kickoff: 5 picks)
+- AC-4: `test_a_second_confirm_writes_new_picks_and_results_read_them`
+- Beyond the ACs: a paste with Furman @ Clemson writes no pick for it, and the page doesn't mark it `top_n` (`test_api_contest.py`).
+
+**Risks**: e2e journey 3 confirms through the API and will now write picks (its assertions don't read results; the read-only default-contest test never confirms). The page ranks probability then edge, the view probability then kickoff: they differ only on an exact probability tie.
 
 ## Review log
 

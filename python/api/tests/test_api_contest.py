@@ -220,6 +220,40 @@ def test_the_page_defaults_to_the_newest_week_with_lines(
     assert body["contest"]["rules"]["picks_per_period"] == 4
 
 
+def test_a_game_with_an_fcs_team_shows_the_model_but_stays_out_of_the_top_n(
+    db_conn: Connection, contest_id: int
+):
+    """TASK-078, D-047: the model never picks a game with an FCS team, so the page keeps one out of
+    its top N (what contest_results grades) while still showing the model's numbers. Furman @
+    Clemson at Clemson −20, with v1.0 at Clemson by 34, is the most likely cover on the slate."""
+    fur_clem = db_conn.execute(
+        text("SELECT id FROM games WHERE source = 'fixture' AND source_id = '2026-w6-fur-clem'")
+    ).scalar_one()
+    db_conn.execute(
+        text(
+            "INSERT INTO contest_lines (contest_id, period, game_id, spread_home, captured_at,"
+            " source) VALUES (:c, 6, :g, -20, :at, 'paste')"
+        ),
+        {"c": contest_id, "g": fur_clem, "at": datetime.fromisoformat("2026-10-08T21:30:00-04:00")},
+    )
+
+    found = _load(db_conn, contest_id)
+
+    row = next(g for g in found.games if g.id == fur_clem)
+    assert row.model is not None and row.model.side == "home"
+    assert row.no_model is False
+    assert row.top_n is False
+    assert row.rank == 1  # ranked on its cover %, as every game is
+    source = {
+        r.id: r.source_id
+        for r in db_conn.execute(
+            text("SELECT id, source_id FROM games WHERE id = ANY(:ids)"),
+            {"ids": [g.id for g in found.games]},
+        )
+    }
+    assert [source[g.id] for g in found.games if g.top_n] == TOP_4
+
+
 # AC-2
 
 

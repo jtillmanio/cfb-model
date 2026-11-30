@@ -9,7 +9,7 @@ and "Jax". The clock is Thu 2026-10-08 10:00 PM ET, the Contest screen's fixture
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
+from api import contest as contest_page
 from api import contest_import
 from db.config import repo_root
 from engine.core.splash import parse_splash
@@ -44,6 +45,15 @@ CONTEST_SQL = (
     "SELECT c.id FROM contests c JOIN users u ON u.id = c.user_id"
     " WHERE u.github_id = 4242 AND c.name = 'Splash work league' AND c.deleted_at IS NULL"
 )
+SHOWN_SQL = (  # the shell's shown CFB version in the fixture
+    "SELECT id FROM model_versions WHERE sport_id = 'cfb' AND market = 'spread'"
+    " AND name = 'power' AND version = 'v1.0' AND deleted_at IS NULL"
+)
+CFB_GAMES = [g for g, _ in GAMES[:6]]
+NFL_GAMES = [g for g, _ in GAMES[6:]]
+# The page's top 4 at Thu 10:00 PM, in rank order (test_api_contest.py's TOP_4).
+TOP_4 = ["2026-w6-tex-ou", "2026-w6-miss-lsu", "2026-w6-pur-osu", "2026-w6-colo-byu"]
+FRI_9PM = "2026-10-09T21:00:00-04:00"  # after UNLV @ Boise State's 8:00 PM kickoff
 
 
 @pytest.fixture
@@ -133,6 +143,44 @@ def counts(conn: Connection) -> tuple[int, int]:
 
 def at(value: str) -> datetime:
     return datetime.fromisoformat(value)
+
+
+def picks_count(conn: Connection) -> int:
+    return conn.execute(text("SELECT count(*) FROM picks")).scalar_one()
+
+
+def contest_picks(conn: Connection, line_ids: Iterable[int]) -> list[Any]:
+    """The picks on these contest lines."""
+    return list(
+        conn.execute(
+            text("SELECT * FROM picks WHERE contest_line_id = ANY(:ids) ORDER BY game_id"),
+            {"ids": list(line_ids)},
+        )
+    )
+
+
+def line_ids(body: dict[str, Any]) -> dict[int, int]:
+    """A confirm's response: each game's new contest line."""
+    return {line["game_id"]: line["contest_line_id"] for line in body["lines"]}
+
+
+def model_top_n(conn: Connection, contest: int) -> list[Any]:
+    """contest_results' model rows for the shown version and Week 6, by rank."""
+    return list(
+        conn.execute(
+            text(
+                "SELECT game_id, contest_line_id, model_rank FROM contest_results"
+                " WHERE picker = 'model' AND contest_id = :c AND period = 6"
+                f" AND model_version_id = ({SHOWN_SQL}) ORDER BY model_rank"
+            ),
+            {"c": contest},
+        )
+    )
+
+
+def page(conn: Connection, contest_id: int, now: str = CONTEST_NOW) -> contest_page.ContestPageOut:
+    """What GET /contests/{id}?period=6 returns, read on the test's connection."""
+    return contest_page.load(conn, at(now), contest_id, "4242", 6)
 
 
 def moved_byu(paste: str = WEEK_6) -> str:
@@ -303,6 +351,7 @@ def test_confirm_with_an_unmatched_row_is_422_and_writes_nothing(
     api: TestClient, make_token: MakeToken, db_conn: Connection, contest_id: int
 ):
     before = counts(db_conn)
+    picks_before = picks_count(db_conn)
 
     response = confirm(api, make_token, contest_id)
 
@@ -313,6 +362,7 @@ def test_confirm_with_an_unmatched_row_is_422_and_writes_nothing(
         (HOU_JAX, "Hou Texans", "Jax")
     ]
     assert counts(db_conn) == before
+    assert picks_count(db_conn) == picks_before  # TASK-078 AC-3: no model pick either
 
 
 # AC-4
@@ -356,6 +406,161 @@ def test_repaste_lists_moved_lines_and_confirm_adds_a_new_snapshot(
     assert preview(api, make_token, contest_id, moved_byu()).json()["changes"] == []
     back = preview(api, make_token, contest_id).json()["changes"]
     assert [(c["old_spread_home"], c["new_spread_home"]) for c in back] == [(-4.5, -5.5)]
+
+
+# TASK-078: the model's contest picks, written on confirm (D-174)
+
+
+def test_confirm_writes_the_models_pick_on_each_cfb_game(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    game_ids: dict[str, int],
+    nfl_team: Callable[[str], int],
+):
+    """AC-1: one pick per CFB slate game on the line this confirm inserted, none for the NFL,
+    each the side and cover probability the page shows for the game."""
+    map_hou_jax(api, make_token, contest_id, nfl_team)
+    before = picks_count(db_conn)
+
+    response = confirm(api, make_token, contest_id)
+
+    assert response.status_code == 200, response.text
+    new_lines = line_ids(response.json())
+    picks = contest_picks(db_conn, new_lines.values())
+    assert picks_count(db_conn) == before + 6
+    assert len(picks) == 6
+    assert {p.game_id for p in picks} == {game_ids[g] for g in CFB_GAMES}
+    assert not {p.game_id for p in picks} & {game_ids[g] for g in NFL_GAMES}
+
+    shown = db_conn.execute(text(SHOWN_SQL)).scalar_one()
+    games = {g.id: g for g in page(db_conn, contest_id).games}
+    for p in picks:
+        game = games[p.game_id]
+        assert game.model is not None
+        assert p.contest_line_id == new_lines[p.game_id] == game.contest_line_id
+        assert p.line_snapshot_id is None and p.price is None
+        assert (p.market, p.model_version_id) == ("spread", shown)
+        assert float(p.line) == game.contest_spread_home
+        assert p.side == game.model.side
+        assert p.model_prob == pytest.approx(game.model.cover_prob, abs=1e-12)
+        assert p.edge_pts == pytest.approx(game.model.edge, abs=1e-12)
+        assert p.expected_value == pytest.approx(2 * p.model_prob - 1, abs=1e-12)
+        assert p.tier is None
+        assert p.stake_units == 1
+        assert p.created_at == at(CONTEST_NOW)
+
+
+def test_contest_results_grades_the_pages_top_four(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    game_ids: dict[str, int],
+    nfl_team: Callable[[str], int],
+):
+    """AC-2: after the confirm, contest_results' model top N is the page's top_n."""
+    map_hou_jax(api, make_token, contest_id, nfl_team)
+    assert model_top_n(db_conn, contest_id) == []  # the fixture's Week 6 has no model picks
+
+    response = confirm(api, make_token, contest_id)
+
+    assert response.status_code == 200, response.text
+    source = {v: k for k, v in game_ids.items()}
+    graded = model_top_n(db_conn, contest_id)
+    assert [source[r.game_id] for r in graded] == TOP_4
+    assert [r.model_rank for r in graded] == [1, 2, 3, 4]
+    assert {r.contest_line_id for r in graded} <= set(line_ids(response.json()).values())
+    shown_top = [source[g.id] for g in page(db_conn, contest_id).games if g.top_n]
+    assert shown_top == TOP_4
+
+
+def test_a_game_past_its_cutoff_gets_no_pick(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    game_ids: dict[str, int],
+    nfl_team: Callable[[str], int],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """AC-3: confirming Fri 9:00 PM ET, after UNLV @ Boise State kicked off, picks the other 5."""
+    map_hou_jax(api, make_token, contest_id, nfl_team)
+    monkeypatch.setenv("FIXTURE_NOW", FRI_9PM)
+
+    response = confirm(api, make_token, contest_id)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["inserted"] == 10  # the line is still recorded, as before
+    picks = contest_picks(db_conn, line_ids(response.json()).values())
+    assert {p.game_id for p in picks} == {game_ids[g] for g in CFB_GAMES[1:]}
+    assert game_ids["2026-w6-unlv-bsu"] not in {p.game_id for p in picks}
+    assert all(p.created_at == at(FRI_9PM) for p in picks)
+
+
+def test_a_second_confirm_writes_new_picks_and_results_read_them(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    game_ids: dict[str, int],
+    nfl_team: Callable[[str], int],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """AC-4: a re-paste before the first kickoff, BYU moved to −4.5, writes a pick on each new
+    contest line, and contest_results ranks the newest."""
+    map_hou_jax(api, make_token, contest_id, nfl_team)
+    first = confirm(api, make_token, contest_id)
+    assert first.status_code == 200, first.text
+    first_picks = contest_picks(db_conn, line_ids(first.json()).values())
+
+    monkeypatch.setenv("FIXTURE_NOW", LATER)
+    second = confirm(api, make_token, contest_id, moved_byu())
+
+    assert second.status_code == 200, second.text
+    second_lines = line_ids(second.json())
+    picks = contest_picks(db_conn, second_lines.values())
+    assert {p.game_id for p in picks} == {game_ids[g] for g in CFB_GAMES}
+    assert {p.contest_line_id for p in picks} == {second_lines[p.game_id] for p in picks}
+    assert all(p.created_at == at(LATER) for p in picks)
+    byu = next(p for p in picks if p.game_id == game_ids["2026-w6-colo-byu"])
+    assert byu.line == Decimal("-4.5")
+    byu_model = {g.id: g.model for g in page(db_conn, contest_id, LATER).games}[byu.game_id]
+    assert byu_model is not None
+    assert byu.model_prob == pytest.approx(byu_model.cover_prob, abs=1e-12)
+    # The first confirm's picks stay as they were (insert-only).
+    assert contest_picks(db_conn, line_ids(first.json()).values()) == first_picks
+
+    graded = model_top_n(db_conn, contest_id)
+    assert len(graded) == 4
+    assert {r.contest_line_id for r in graded} <= set(second_lines.values())
+    source = {v: k for k, v in game_ids.items()}
+    page_top = [source[g.id] for g in page(db_conn, contest_id, LATER).games if g.top_n]
+    assert [source[r.game_id] for r in graded] == page_top
+
+
+def test_a_game_with_an_fcs_team_gets_no_pick(
+    api: TestClient, make_token: MakeToken, db_conn: Connection, contest_id: int
+):
+    """D-047: Furman (FCS) @ Clemson has a prediction, but no game with an FCS team is picked."""
+    paste = _paste(("Furman", "Clemson", "+20", "-20"), ("Purdue", "Ohio State", "+27", "-27"))
+
+    response = confirm(api, make_token, contest_id, paste)
+
+    assert response.status_code == 200, response.text
+    new_lines = line_ids(response.json())
+    assert len(new_lines) == 2
+    ids = dict(
+        db_conn.execute(
+            text(
+                "SELECT source_id, id FROM games WHERE source = 'fixture'"
+                " AND source_id IN ('2026-w6-fur-clem', '2026-w6-pur-osu')"
+            )
+        ).all()
+    )
+    picks = contest_picks(db_conn, new_lines.values())
+    assert [p.game_id for p in picks] == [ids["2026-w6-pur-osu"]]
 
 
 # AC-5
