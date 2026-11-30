@@ -7,6 +7,8 @@ The page is parsed by `engine.core.splash` (the light core, hard rule 5) in East
 platform; a name with no alias falls back to an exact `teams.school` or `teams.mascot` match within
 the contest's sports, saving nothing. A row is matched only when exactly one game on its date pairs
 the two sides (either way round at a neutral site, with the line turned to the stored home side).
+Confirming also writes the model's contest picks on the new lines (`contest.write_model_picks`,
+TASK-078, D-174).
 
 Every route but the reads here runs on the one connection `main.connection` gives the request, so a
 write commits or rolls back whole. The statements run in turn: a POST isn't a screen's page call,
@@ -30,6 +32,11 @@ from sqlalchemy.exc import IntegrityError
 
 from engine.core.contest_rules import ContestRules
 from engine.core.splash import SplashParse, SplashRow, parse_splash
+
+from .contest import write_model_picks
+from .users import github_id, upsert_user
+
+__all__ = ["github_id", "upsert_user"]  # re-exported: their home was here until TASK-078
 
 # The owner's zone and the parser's default, until user_settings (M8.7).
 TIME_ZONE = ZoneInfo("America/New_York")
@@ -184,24 +191,6 @@ class ContestRef:
     id: int
     platform: str
     sports: tuple[str, ...]
-
-
-def github_id(subject: str) -> int:
-    """The token's `sub` is the GitHub user id (D-105); anything else gets the API's one 401."""
-    if not subject.isdigit():
-        raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
-    return int(subject)
-
-
-def upsert_user(conn: Connection, subject: str) -> int:
-    """The `users` row for the token's GitHub id, inserted on the first write (D-170)."""
-    return conn.execute(
-        text(
-            "INSERT INTO users (github_id) VALUES (:g)"
-            " ON CONFLICT (github_id) DO UPDATE SET github_id = EXCLUDED.github_id RETURNING id"
-        ),
-        {"g": github_id(subject)},
-    ).scalar_one()
 
 
 def find_contest(conn: Connection, contest_id: int, subject: str) -> ContestRef:
@@ -561,6 +550,9 @@ def confirm(
             raise
         message = "This contest already has a snapshot at this time; paste again."
         raise HTTPException(409, {"code": "already_captured", "message": message}) from None
+    # The model's contest picks on the new lines, in this transaction: confirm is the one writer
+    # sure to run between a paste and the week's first kickoff (TASK-078, D-174).
+    write_model_picks(conn, contest.id, subject, body.period, now, {r.id for r in inserted})
     return ImportConfirmOut(
         contest_id=contest.id,
         period=body.period,
