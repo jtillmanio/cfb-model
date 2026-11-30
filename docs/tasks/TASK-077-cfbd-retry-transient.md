@@ -1,7 +1,7 @@
 ---
 id: TASK-077
 title: Retry CFBD calls that time out or hit a transient server error
-status: In progress
+status: Review
 depends_on: []
 size: M
 model: sonnet
@@ -29,11 +29,11 @@ A slow or briefly unavailable CFBD response no longer fails a scheduled job outr
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given a mock transport whose first response raises `httpx.ReadTimeout` (and, in a second case, `httpx.ConnectTimeout`) and whose second returns 200 with a JSON body, when `CfbdClient.get` is called, then it returns that body and the ledger's month count rises by 2.
-- [ ] AC-2: Given a first response of 502, 503 or 504 then 200, `get` returns the 200 body after 2 counted calls. Given a 400, 401 or 404, `get` raises `httpx.HTTPStatusError` after exactly 1 counted call, with no retry.
-- [ ] AC-3: Given every attempt times out, `get` raises after N attempts (N a module constant, at most 3), the ledger rises by N, and the injected sleep is called N − 1 times with waits whose total is at most a module constant (expected: the test asserts both constants, and N × the client timeout + total wait < 300 s).
-- [ ] AC-4: Given the ledger is one call short of `MONTHLY_LIMIT` and the first attempt times out, when `get` retries, then it raises `BudgetExceededError` without sending a second request, and the ledger never exceeds the limit.
-- [ ] AC-5: Given a `lines` job whose CFBD fake times out on every attempt, when `engine job lines` runs, then it exits 1, the step summary has one line naming the endpoint, its params, the number of attempts and the error type (e.g. `CFBD /lines season=2026 week=12: ReadTimeout after 3 attempts`), and the summary has no `| Table | Staged rows | New rows |` table (nothing was published).
+- [x] AC-1: Given a mock transport whose first response raises `httpx.ReadTimeout` (and, in a second case, `httpx.ConnectTimeout`) and whose second returns 200 with a JSON body, when `CfbdClient.get` is called, then it returns that body and the ledger's month count rises by 2.
+- [x] AC-2: Given a first response of 502, 503 or 504 then 200, `get` returns the 200 body after 2 counted calls. Given a 400, 401 or 404, `get` raises `httpx.HTTPStatusError` after exactly 1 counted call, with no retry.
+- [x] AC-3: Given every attempt times out, `get` raises after N attempts (N a module constant, at most 3), the ledger rises by N, and the injected sleep is called N − 1 times with waits whose total is at most a module constant (expected: the test asserts both constants, and N × the client timeout + total wait < 300 s).
+- [x] AC-4: Given the ledger is one call short of `MONTHLY_LIMIT` and the first attempt times out, when `get` retries, then it raises `BudgetExceededError` without sending a second request, and the ledger never exceeds the limit.
+- [x] AC-5: Given a `lines` job whose CFBD fake times out on every attempt, when `engine job lines` runs, then it exits 1, the step summary has one line naming the endpoint, its params, the number of attempts and the error type (e.g. `CFBD /lines season=2026 week=12: ReadTimeout after 3 attempts`), and the summary has no `| Table | Staged rows | New rows |` table (nothing was published).
 
 ## Out of scope
 
@@ -62,6 +62,8 @@ A slow or briefly unavailable CFBD response no longer fails a scheduled job outr
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
 - `engine backfill` and `engine ingest` (run by hand) still end in a traceback when the client gives up → not tracked: dev commands, and the error's message now names the call (approved at plan)
+- Candidate decision: which CFBD errors are retried, 3 attempts with a 2 s then 5 s backoff, each attempt budgeted, and the give-up error exits 1 → docs/decisions.md § D-182 (also amends D-112)
+- Three pytest failures on clean `main` (`db/tests/test_contest_views.py::test_one_contest_reads_without_a_full_scan[contest_results]` and `[contest_record]`, `api/tests/test_api_contest.py::test_the_record_is_read_for_the_contest_alone`): the planner uses index scans with no condition on `contest_lines` and `picks` in the local test DB. Reproduced on a clean checkout of `main` at 7f4d0b6, so not caused by this diff → not tracked: this PR's CI `verify` run says whether it is real (if it fails there, a fix task follows)
 
 ## Plan
 
@@ -112,7 +114,7 @@ Approved 2026-11-30 at `7f4d0b6`, including step 4 (the `scores` job), which wid
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 FAIL(3, all failing identically on clean `main`; nothing from this diff) | Audit R1 NOT RUN (untracked owner folder; hidden locally) → R2 PASS | Spec R1 APPROVE (README wording fixed after it)
 
 ## Blocked
 
@@ -120,7 +122,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 1
+- Review rounds: 1
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 0 (two test names differ from the plan's Test strategy; coverage is the same or wider)
