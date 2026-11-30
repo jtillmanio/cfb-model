@@ -9,12 +9,12 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261115.1",
+    "@cloudflare/workers-types": "5.20261122.2",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26",
     "eslint": "^10",
     "typescript": "^6",
-    "typescript-eslint": "^8.72.2",
-    "vitest": "^5.1.0"
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^5.1.1"
   }
 }
