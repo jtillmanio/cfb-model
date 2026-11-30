@@ -512,6 +512,36 @@ def test_lines_reevaluates_after_the_publish_commits(
     assert "no version has a scheduled run this season" in summary.read_text("utf-8")
 
 
+def test_a_lines_job_whose_cfbd_times_out_exits_1_with_the_call_named(
+    r2: LocalLake, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """TASK-077 AC-5: three timeouts end the run at the first call, the summary names it, and it
+    doesn't print the table that reads as if the publish ran."""
+    sent: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request.url.path)
+        raise httpx.ReadTimeout("The read operation timed out")
+
+    http = httpx.Client(base_url="https://cfbd.test", transport=httpx.MockTransport(handler))
+    client = CfbdClient("key", CallBudget(r2), http, sleep=lambda _wait: None)
+    monkeypatch.setattr(backfill, "client_for", lambda _lake: client)
+    refuse_postgres(monkeypatch)
+    live(monkeypatch)
+    summary = tmp_path / "summary.md"
+
+    assert engine("job", "lines", "--target", "live", "--summary", str(summary)) == 1
+
+    text = summary.read_text("utf-8")
+    assert "CFBD call failed; nothing published:" in text
+    call = "CFBD /games year=2025 seasonType=regular classification=fbs"
+    assert f"{call}: ReadTimeout after 3 attempts" in text
+    assert "| Table | Staged rows | New rows |" not in text
+    assert "- CFBD calls this run: 3" in text
+    assert len(sent) == 3  # the first call to give up ends the run: no other week or endpoint
+    assert ledger(r2) == {"2025-08": 3}
+
+
 def test_a_failed_reevaluation_keeps_the_snapshots_and_exits_1(
     r2: LocalLake, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

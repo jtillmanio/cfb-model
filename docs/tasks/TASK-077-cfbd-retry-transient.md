@@ -1,14 +1,14 @@
 ---
 id: TASK-077
 title: Retry CFBD calls that time out or hit a transient server error
-status: Draft
+status: In progress
 depends_on: []
 size: M
 model: sonnet
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 7f4d0b6
 ---
 
 # TASK-077 — Retry CFBD calls that time out or hit a transient server error
@@ -61,9 +61,54 @@ A slow or briefly unavailable CFBD response no longer fails a scheduled job outr
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- `engine backfill` and `engine ingest` (run by hand) still end in a traceback when the client gives up → not tracked: dev commands, and the error's message now names the call (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved 2026-11-30 at `7f4d0b6`, including step 4 (the `scores` job), which widens "Files likely touched".
+
+### Steps
+
+1. **`engine/ingest/cfbd.py`.**
+   - **Constants:** `TIMEOUT = 30`, `ATTEMPTS = 3`, `BACKOFF = (2.0, 5.0)` (the wait before each retry, `len == ATTEMPTS - 1`) and `MAX_WAIT = sum(BACKOFF)`. Worst case: 3 × 30 + 7 = 97 s, under 300 s and the jobs' 10 minutes.
+   - **`CfbdClient.get`:** loops up to `ATTEMPTS` times, and every attempt calls `budget.spend()` first, so `BudgetExceededError` stops the loop before the next request.
+   - **Retried:** `httpx.TimeoutException`, `httpx.NetworkError`, `httpx.RemoteProtocolError`, and status 502/503/504.
+   - **Not retried:** any other status raises `HTTPStatusError` after one call, as today.
+   - **Sleep:** injected as `CfbdClient(..., sleep=time.sleep)`.
+   - **Giving up:** raises a new `CfbdUnavailable(endpoint, params, attempts, error)`, chained from the last error. Its message is `CFBD <path> <k=v …>: <ErrorType | HTTP nnn> after N attempts`, with the params as actually sent.
+2. **`engine/jobs.py`:** `run()` records a `CfbdUnavailable` from the pull on `Summary.cfbd_error` and re-raises it. `render()` keeps the weeks and call counts, adds one "CFBD call failed; nothing published:" line and the NFL line, and leaves out the table.
+3. **`engine/cli.py` `_job`:** catch `CfbdUnavailable` and exit 1, with the summary written. Exit 4 stays "schema behind".
+4. **`engine/scores.py`, `cli._scores_job`:** the same. `scores.Summary.cfbd_error` is rendered as the one line, and the run exits 1.
+5. **README › Jobs › Read a failed run:** a row for exit 1, "CFBD call failed after N attempts". Correct the "a CFBD error shows as a traceback" sentence.
+6. **`docs/decisions.md`:** a new D-### for the retried errors, the attempts, the backoff, and that each attempt is budgeted. Add "Amended by D-###" to D-112.
+
+### Files
+
+- `python/engine/src/engine/ingest/cfbd.py`: retry loop, constants, injectable sleep, `CfbdUnavailable`
+- `python/engine/src/engine/jobs.py`: `Summary.cfbd_error` and its render
+- `python/engine/src/engine/cli.py`: catch in `_job` and `_scores_job`
+- `python/engine/src/engine/scores.py`: `Summary.cfbd_error` and its render (not in Files likely touched; step 4)
+- `python/engine/tests/test_cfbd_client.py`: AC-1 to AC-4
+- `python/engine/tests/test_jobs.py`: AC-5
+- `python/engine/tests/test_scores_job.py`: the scores give-up (not in Files likely touched; step 4)
+- `README.md`: § Jobs › Read a failed run
+- `docs/decisions.md`: the new row, plus "Amended by" on D-112
+
+### Test strategy
+
+- **AC-1:** `test_cfbd_client.py::test_a_transient_error_is_retried`, parametrized over ReadTimeout, ConnectTimeout, ConnectError and RemoteProtocolError. It checks the 200 body comes back and the ledger rises by 2.
+- **AC-2:**
+  - `test_a_gateway_error_is_retried` over 502/503/504
+  - `test_a_client_error_is_not_retried` over 400/401/404: raises `HTTPStatusError`, 1 counted call
+- **AC-3:** `test_every_attempt_timing_out_gives_up_after_attempts`. It checks the error is raised, the ledger rises by `ATTEMPTS`, sleep is called `ATTEMPTS - 1` times with a total of at most `MAX_WAIT`, `ATTEMPTS <= 3`, and `ATTEMPTS * TIMEOUT + MAX_WAIT < 300`.
+- **AC-4:** `test_the_budget_stops_a_retry_before_the_request`. The ledger starts at limit − 1 and the first attempt times out. It checks for `BudgetExceededError`, 1 request sent, and a ledger that ends at the limit.
+- **AC-5:** `test_jobs.py::test_a_lines_job_whose_cfbd_times_out_exits_1_with_the_call_named`. It checks for exit 1, the summary line, and no `| Table | Staged rows | New rows |`.
+- **Step 4:** `test_scores_job.py::test_a_scores_job_whose_cfbd_times_out_exits_1_with_the_call_named`.
+- Every test injects the sleep, and none opens a socket. Each is shown failing on today's client before the code changes.
+
+### Risks
+
+- httpx's `timeout=30` applies to each read, not the whole call, so a response that trickles in could exceed 30 s. Accepted, and noted in the decision.
 
 ## Review log
 
