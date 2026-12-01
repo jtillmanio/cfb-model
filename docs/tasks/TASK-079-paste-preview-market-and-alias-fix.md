@@ -1,14 +1,14 @@
 ---
 id: TASK-079
 title: Show the market and the model in the paste preview, and let a saved alias be corrected
-status: Ready
+status: In progress
 depends_on: [TASK-072]
 size: M
 model: opus
 autonomy: attended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: cb8d856
 ---
 
 # TASK-079 — Show the market and the model in the paste preview, and let a saved alias be corrected
@@ -52,9 +52,38 @@ Each item names an observable result and an expected value or state.
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Candidate decision: the preview carries the market line and the model's cover % and rank before and after a re-paste, and an alias is corrected by `replace` on the aliases route (amends D-172, D-175) (approved at plan)
+- An alias list or delete control in Settings › Contests: not built; M8.8 is read-only and nothing asks for it (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved by the owner in the session (2026-12-01, "approve plan with all recommendations").
+
+**Steps**
+1. `python/api/src/api/contest.py`: move the page's market rule (newest pull's consensus/median, else the close once started, else the open) into a shared SQL fragment beside `_market`; extract the page's per-game ranking (model cover %, else the market-implied %, then `engine.core.rank`) into `ranked(games, rules_rows, picks_per_period, lines=None)`, used by `page_from` and reused by the import. The page's output doesn't change.
+2. `python/api/src/api/contest_import.py` (AC-1): one `MARKET_SQL` statement over the matched rows' games; each row gains `market_spread_home` and `differs`.
+3. Same file (AC-2): when lines moved, run the page's own `games` and `rules` statements for the contest week and rank twice, on the current lines and with every moved line swapped in; each `LineChangeOut` gains `was` and `now` (`rank`, `top_n`, `cover_prob`, `side`, `no_model`), null for a game not on the week's slate.
+4. Same file (AC-3): a `no_game` or `ambiguous` row lists its resolved names in `repick`, each with the day's candidates; `AliasMappingIn` gains `replace: bool = False`, and with it an alias stored for another team is changed to the new one (an upsert of the reference row by `(source, alias)`, hard rule 3). Without it the 409 stays. No schema change.
+5. `pnpm api:types` regenerates `web/lib/api-types.ts`.
+6. `web/lib/contest.ts`: `marketCell` ("TEX −7", "differs · OU +0.5"); `movedRows` gains cover %, rank was → now with the move, and "Better/Worse for X" with "now in top N" / "out of top N" / "same rank"; `movedSummary` for the banner's line; `rowState`, `namesToPick`, `aliasMappings` handle `repick` names, sent with `replace: true`.
+7. UI: the parsed table's Market column and "Market = consensus now" note (`paste-flow.tsx`); the RepasteDiff's Cover %, Rank and "For the model's side" columns (`repaste-diff.tsx`, given the contest's picks per period); a repick row opens the TeamPicker as an unmatched row does; `actions.ts` passes `replace` through.
+8. `web/e2e/contest.spec.ts` journey 3: the first paste marks 7 rows "differs" (Hou Texans @ Jax has no game yet), the same-text re-paste after Confirm marks 8, and the TEX −6.5 re-paste shows cover % and rank before and after.
+
+**Files**: `python/api/src/api/contest.py` (not in Files likely touched: the shared market rule and ranking), `contest_import.py`, `python/api/tests/test_api_contest_import.py`, `web/lib/api-types.ts`, `web/lib/contest.ts`, `web/lib/contest.test.ts`, `web/app/contest/paste-flow.tsx`, `repaste-diff.tsx`, `paste-flow.test.tsx`, `actions.ts` and `actions.test.ts` (not listed: `replace` passes through), `web/e2e/contest.spec.ts` (not listed: journey 3), `docs/decisions.md` (close-out).
+
+**Test strategy**
+- AC-1: `test_preview_shows_each_games_market_and_marks_8_that_differ` (Hou Texans and Jax mapped first so all 10 rows match; the first paste's 7 of 9 is asserted too); `contest.test.ts` › `marketCell`; e2e journey 3.
+- AC-2: `test_repaste_shows_the_models_cover_and_rank_before_and_after` (TEX −7 → −6.5: `was` equals the page's numbers before, `now` the page's after confirming); `contest.test.ts` › `movedRows`; `paste-flow.test.tsx` renders the columns; e2e journey 3.
+- AC-3: `test_a_wrong_alias_is_corrected_and_the_next_paste_matches` ("Hou Texans" saved as Buffalo → the row is `no_game` with `repick`; `replace` maps it to Houston → the next preview matches the Hou @ Jax game; without `replace` it is still 409); `contest.test.ts` › `rowState`/`aliasMappings`; `paste-flow.test.tsx` repick; `actions.test.ts` passes `replace`.
+
+**Risks / open questions (resolved at the gate)**
+- AC-1's 8: the fixture's 10 games give 8 that differ, but a first paste matches 9 rows (no alias yet for "Hou Texans" / "Jax"), so it shows 7; the 8 shows once all 10 match. Tests assert both.
+- Reads: the preview gains one statement (the market), plus the page's two (games, rules) only when lines moved, so the numbers are exactly the slate's; one more than "one statement per read".
+- A moved row whose game isn't on the week's slate gets null `was`/`now` and shows "—".
+
+**Size**: 13 files, no schema; within the 20-file limit.
+
+**Follow-ups**: see `## Follow-ups`.
 
 ## Review log
 
