@@ -1,7 +1,7 @@
 ---
 id: TASK-079
 title: Show the market and the model in the paste preview, and let a saved alias be corrected
-status: In progress
+status: Review
 depends_on: [TASK-072]
 size: M
 model: opus
@@ -28,9 +28,9 @@ The Contest paste preview shows each row's market line beside the contest's, as 
 
 Each item names an observable result and an expected value or state.
 
-- [ ] AC-1: Pasting the fixture Week 6 text at Thu 2026-10-08 10:00 PM ET shows each matched row's market line beside its contest line, and "differs" with the gap on the rows whose lines differ (the fixture's lines give 8).
-- [ ] AC-2: A re-paste that moves Texas vs Oklahoma from TEX −7 to TEX −6.5 shows the model's cover % and rank for that game before and after the move.
-- [ ] AC-3: An alias saved for the wrong team can be changed to the right one, and the next paste matches the row to the right game.
+- [x] AC-1: Pasting the fixture Week 6 text at Thu 2026-10-08 10:00 PM ET shows each matched row's market line beside its contest line, and "differs" with the gap on the rows whose lines differ (the fixture's lines give 8).
+- [x] AC-2: A re-paste that moves Texas vs Oklahoma from TEX −7 to TEX −6.5 shows the model's cover % and rank for that game before and after the move.
+- [x] AC-3: An alias saved for the wrong team can be changed to the right one, and the next paste matches the row to the right game.
 
 ## Out of scope
 
@@ -52,8 +52,12 @@ Each item names an observable result and an expected value or state.
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Candidate decision: the preview carries the market line and the model's cover % and rank before and after a re-paste, and an alias is corrected by `replace` on the aliases route (amends D-172, D-175) (approved at plan)
-- An alias list or delete control in Settings › Contests: not built; M8.8 is read-only and nothing asks for it (approved at plan)
+- Candidate decision: the preview carries the market line and the model's cover % and rank before and after a re-paste, and an alias is corrected by `replace` on the aliases route (amends D-172, D-175; schema review added the 409 on a raced correction and that a replace is platform-wide) (approved at plan) → docs/decisions.md § D-184
+- Architecture's Contest import paragraph didn't mention the preview's market and model numbers or `replace`: brought up to the code in this PR under CLAUDE.md › Which document wins; the owner approves it by merging, or strikes it in the PR → docs/02-architecture.md § Contest import
+- The development database is at migration `0005`, before the contest tables, so UI verification of S-02 on the dev server can't run (this task's ui-verifier: NOT RUN; e2e journey 3 covers phone and desktop on the test DB) → docs/owner-checklist.md § Actions
+- AC-1's text says a paste shows 8 that differ, but a first paste matches 9 rows (no alias yet for "Hou Texans" / "Jax") and shows 7; the 8 shows once all 10 match, which is what the tests assert (resolved at the plan gate) → not tracked: an AC rewording is the owner's; proposed in the PR ("…8 once all 10 rows match, 7 on a first paste")
+- An alias list or delete control in Settings › Contests (approved at plan) → not tracked: M8.8 is read-only and nothing asks for it; D-184 names it as a revisit trigger
+- Three EXPLAIN-plan tests (`test_api_contest.py::test_the_record_is_read_for_the_contest_alone`, `test_contest_views.py::test_one_contest_reads_without_a_full_scan[contest_results|contest_record]`) fail on the local test DB on base code too (an unconditioned Index Scan on `picks`; still after ANALYZE) while `main`'s CI passes them → not tracked: environmental (the local test DB's accumulated e2e rows), outside this task; CI on a fresh DB is the check
 
 ## Plan
 
@@ -89,13 +93,19 @@ Approved by the owner in the session (2026-12-01, "approve plan with all recomme
 
 _Filled by /implement-task. One line per round._
 
+- Verify R1 FAIL(1: the AC-3 component test read the Confirm button before the preview's transition settled; fixed with findByRole) → R2 PASS → R3 PASS (after the schema-review fixes). Every round also showed 3 EXPLAIN-plan tests failing on the local test DB, which fail on base code too and pass in `main`'s CI (see Follow-ups)
+- Audit R1 PASS (every AC PROVEN; the e2e checked on the task code only)
+- Spec R1 CHANGES (follow-up bookkeeping: destinations, the docs/02 edit) → R2 APPROVE
+- Schema R1 APPROVE with 3 minors (a raced `replace` let the last writer win; no EXPLAIN test on MARKET_SQL; D-184 silent on a platform-wide replace), all fixed in 945b931 → R2 APPROVE
+- UI R1 NOT RUN (the dev server's web wasn't wired to its API, and the dev DB is at migration 0005, before the contest tables); e2e journey 3 covers phone and desktop on the test DB
+
 ## Blocked
 
 _Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 3
+- Review rounds: 2
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 0
