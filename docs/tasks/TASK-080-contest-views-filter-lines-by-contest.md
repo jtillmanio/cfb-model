@@ -1,7 +1,7 @@
 ---
 id: TASK-080
 title: Filter the contest views' contest_lines joins by contest
-status: In progress
+status: Review
 depends_on: []
 size: S
 model: opus
@@ -28,8 +28,8 @@ Reading one contest's results or record reads only that contest's contest lines,
 
 Each item names an observable result and an expected value or state.
 
-- [ ] AC-1: With 2000 more `contest_lines` rows for another contest, each with a model pick, in the test transaction, `EXPLAIN SELECT * FROM contest_results WHERE contest_id = <the fixture contest>` (sequential scans and nested loops priced out) reads `contest_lines` only by index with a condition (a test); the same for `contest_record`.
-- [ ] AC-2: `contest_results` and `contest_record` return the same rows for the fixture contest as before the change (the existing view tests pass unchanged).
+- [x] AC-1: With 2000 more `contest_lines` rows for another contest, each with a model pick, in the test transaction, `EXPLAIN SELECT * FROM contest_results WHERE contest_id = <the fixture contest>` (sequential scans and nested loops priced out) reads `contest_lines` only by index with a condition (a test); the same for `contest_record`.
+- [x] AC-2: `contest_results` and `contest_record` return the same rows for the fixture contest as before the change (the existing view tests pass unchanged).
 
 ## Out of scope
 
@@ -48,6 +48,12 @@ Each item names an observable result and an expected value or state.
 ## Follow-ups
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
+
+- The test audit found that `api/tests/test_api_contest.py::test_the_slate_is_read_for_the_weeks_games_alone` (it reads `current_contest_lines`, which this task doesn't touch) fails on a freshly migrated and seeded schema with both main's views and this branch's, yet passed in an earlier fresh-schema run. It depends on autovacuum timing, so it may fail in CI. Its EXPLAIN could price out nested loops, as this task's test does → docs/tasks/TASK-081-contest-slate-clock-tier-threshold.md § Context
+- Schema review: `api/contest.py`'s `ENTRIES_SQL` joins `contest_lines` on the line id alone, the shape this task removed from the views → docs/tasks/TASK-081-contest-slate-clock-tier-threshold.md § Context
+- Schema review: `contest_results` (on main and here) builds `game_market` for every game before joining it, about 7.3k of a one-contest read's 7.6k plan cost. A one-contest read takes about 10 ms either way, so the views don't explain the contest page's 1.4 s (TASK-081's open question) → docs/tasks/TASK-081-contest-slate-clock-tier-threshold.md § Context
+- Schema review: a read of these views with no contest filter now probes `picks` once per line in every contest (16-18 ms against 11-12 ms on the test DB) → not tracked: no caller reads them without a contest filter (the API's `RECORD_SQL` filters by contest), and D-185's Revisit-if names it
+- Candidate decision: contest views read lines and picks by contest through an `OFFSET 0` lateral, and "no full scan" tests price out nested loops → docs/decisions.md § D-185
 
 ## Plan
 
@@ -94,7 +100,7 @@ None.
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 PASS | Audit R1 PASS (AC-1's test fails on main's views on a polluted and a fresh DB) | Spec R1 CHANGES (the follow-up had no destination; all ACs PASS) | Schema R1 APPROVE (MINOR: `market = 'spread'` outside the lateral, now moved in as plan step 3 said) | Verify R2 PASS | Spec R2 APPROVE (and the close-out check: placements, ticks and Done cells clean)
 
 ## Blocked
 
@@ -102,7 +108,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2 (both PASS; the second after the schema review's MINOR)
+- Review rounds: 2 (spec), 1 (schema); audit 1
+- First-pass AC FAILs: 0 (spec R1's CHANGES was a follow-up destination, not an AC)
+- Plan revisions after approval: 2 (AC-1's test: 2000 lines with picks, then nested loops priced out; both owner-approved)
