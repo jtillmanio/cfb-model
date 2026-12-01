@@ -116,7 +116,9 @@ FROM (
                 ) AS newest
             FROM contest_lines l
             CROSS JOIN LATERAL (
-                SELECT * FROM picks pl WHERE pl.contest_line_id = l.id OFFSET 0
+                SELECT * FROM picks pl
+                WHERE pl.contest_line_id = l.id AND pl.market = 'spread'
+                OFFSET 0
             ) p
             JOIN games g ON g.id = p.game_id
             CROSS JOIN LATERAL (
@@ -127,7 +129,7 @@ FROM (
                 JOIN games wg ON wg.id = wl.game_id
                 WHERE wl.contest_id = l.contest_id AND wl.period = l.period
             ) first_kickoff
-            WHERE p.market = 'spread' AND p.created_at < first_kickoff.at
+            WHERE p.created_at < first_kickoff.at
         ) q
         WHERE q.newest = 1 AND q.side IS NOT NULL
     ) t ON t.contest_id = c.id AND t.model_rank <= (c.rules ->> 'picks_per_period')::int
