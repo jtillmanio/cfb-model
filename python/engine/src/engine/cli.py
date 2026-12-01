@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
-from typing import TYPE_CHECKING, NoReturn
+from pathlib import Path
+from typing import TYPE_CHECKING, NoReturn, cast
 
 from db.config import (
     MigrationTarget,
@@ -15,6 +17,7 @@ from db.config import (
     load_env,
     refuse_if_live,
 )
+from engine.contests import PRESETS
 from engine.ingest.endpoints import ENDPOINTS, SEASON_TYPES, query
 
 if TYPE_CHECKING:
@@ -615,6 +618,43 @@ def _pick(args: argparse.Namespace) -> None:
     )
 
 
+def _positive_int(value: str) -> int:
+    """A GitHub id: digits only, no sign, no leading zero, so a typo can't make another user."""
+    if not re.fullmatch(r"[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError(f"must be a positive integer, not {value!r}")
+    return int(value)
+
+
+def _contest_add(args: argparse.Namespace) -> None:
+    """Create the account's contest on the target, or say it exists; exit 2 on a refusal."""
+    from db.session import make_engine
+    from engine.contests import add_contest
+
+    try:
+        if args.target == "live":
+            url = live_url(args.env_file)
+        else:
+            refuse_if_live(f"add a contest to {args.target}")
+            url = direct_url(cast(MigrationTarget, args.target))
+    except (UnsafeDatabaseError, RuntimeError) as e:
+        _refuse(str(e))  # RuntimeError: the URL isn't set
+    with make_engine(url).begin() as conn:
+        contest_id, created = add_contest(
+            conn,
+            github_id=args.github_id,
+            name=args.name,
+            platform=args.platform,
+            season=args.season,
+        )
+    if created:
+        print(f"Created contest {args.name!r} (id {contest_id}) on {args.target}.")
+    else:
+        print(
+            f"Contest {args.name!r} already exists (id {contest_id}) on {args.target}: "
+            "nothing written."
+        )
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="engine")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -889,6 +929,32 @@ def main(argv: list[str] | None = None) -> None:
         " to reset (TASK-072, TASK-073)",
     )
 
+    contest = commands.add_parser("contest", help="Create a contest (TASK-075)")
+    contest_commands = contest.add_subparsers(dest="contest_command", required=True)
+    contest_add = contest_commands.add_parser(
+        "add",
+        help="Upsert a GitHub account's user and insert its contest with the platform's preset",
+        description="Upserts the users row by --github-id (the API token's sub) and inserts one "
+        "live contest called --name with the platform's preset rules, in one transaction. Run "
+        "again, it writes nothing and says the contest exists. test and dev refuse under "
+        "LIVE=true; live is production, reached only through --env-file or "
+        "PRODUCTION_DATABASE_URL_UNPOOLED (D-015), and only the owner runs it. Exit 2 on a "
+        "refusal.",
+    )
+    contest_add.add_argument(
+        "--github-id",
+        required=True,
+        type=_positive_int,
+        help="The account's numeric GitHub id (gh api user --jq .id); never commit it",
+    )
+    contest_add.add_argument("--name", required=True, help="The contest's name")
+    contest_add.add_argument("--platform", required=True, choices=sorted(PRESETS))
+    contest_add.add_argument("--season", required=True, type=int)
+    contest_add.add_argument("--target", required=True, choices=["dev", "test", "live"])
+    contest_add.add_argument(
+        "--env-file", type=Path, help="Only with --target live: the file holding production's URL"
+    )
+
     if (argv if argv is not None else sys.argv[1:])[:1] == ["fallback"]:
         from engine import fallback
 
@@ -981,6 +1047,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "pick":
         load_env()  # before the LIVE check, so a LIVE in .env.local counts
         _pick(args)
+    elif args.command == "contest":
+        if args.env_file is not None and args.target != "live":
+            contest_add.error("--env-file is only for --target live")
+        load_env()  # before the LIVE check, so a LIVE in .env.local counts
+        _contest_add(args)
     elif args.command == "seed":
         load_env()
         from engine.fixture import paste_journey, pick_journey, seed_fixture
