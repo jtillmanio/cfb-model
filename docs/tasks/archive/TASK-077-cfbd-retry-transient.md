@@ -1,7 +1,7 @@
 ---
 id: TASK-077
 title: Retry CFBD calls that time out or hit a transient server error
-status: Review
+status: Done
 depends_on: []
 size: M
 model: sonnet
