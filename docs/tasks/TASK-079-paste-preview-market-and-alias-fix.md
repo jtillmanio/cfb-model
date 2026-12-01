@@ -1,7 +1,7 @@
 ---
 id: TASK-079
 title: Show the market and the model in the paste preview, and let a saved alias be corrected
-status: Draft
+status: Ready
 depends_on: [TASK-072]
 size: M
 model: opus

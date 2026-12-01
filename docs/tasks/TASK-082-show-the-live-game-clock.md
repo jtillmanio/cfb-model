@@ -1,7 +1,7 @@
 ---
 id: TASK-082
 title: Show the live game clock on This Week and the Contest slate
-status: Draft
+status: Ready
 depends_on: [TASK-074]
 size: M
 model: sonnet

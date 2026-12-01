@@ -1,7 +1,7 @@
 ---
 id: TASK-075
 title: Create the owner's contest in production
-status: Draft
+status: Ready
 depends_on: [TASK-070]
 size: S
 model: sonnet
