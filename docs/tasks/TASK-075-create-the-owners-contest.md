@@ -1,7 +1,7 @@
 ---
 id: TASK-075
 title: Create the owner's contest in production
-status: In progress
+status: Review
 depends_on: [TASK-070]
 size: S
 model: sonnet
@@ -28,10 +28,10 @@ The owner can create their Splash contest in the production database, so the con
 
 ## Acceptance criteria
 
-- [ ] AC-1: `engine contest add --github-id <id> --name "Splash work league" --platform splash --season 2026 --target test` upserts the `users` row by `github_id` and inserts one live contest with `SPLASH_PRESET`'s rules. Run again, it inserts nothing and says the contest exists (test).
-- [ ] AC-2: The rules stored validate as `ContestRules` and equal `SPLASH_PRESET` (test).
-- [ ] AC-3: The command refuses a `--github-id` that isn't a positive integer, and no GitHub id appears in any committed file (test, plus a grep in review).
-- [ ] AC-4: The way the owner runs it against production is written in the **Owner checklist** under Actions, with the exact command or workflow, and the plan's choice is recorded in a decision.
+- [x] AC-1: `engine contest add --github-id <id> --name "Splash work league" --platform splash --season 2026 --target test` upserts the `users` row by `github_id` and inserts one live contest with `SPLASH_PRESET`'s rules. Run again, it inserts nothing and says the contest exists (test).
+- [x] AC-2: The rules stored validate as `ContestRules` and equal `SPLASH_PRESET` (test).
+- [x] AC-3: The command refuses a `--github-id` that isn't a positive integer, and no GitHub id appears in any committed file (test, plus a grep in review).
+- [x] AC-4: The way the owner runs it against production is written in the **Owner checklist** under Actions, with the exact command or workflow, and the plan's choice is recorded in a decision.
 
 ## Out of scope
 
@@ -56,7 +56,8 @@ The owner can create their Splash contest in the production database, so the con
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Data model › `users` said production's user row comes from the contest API's first write, but every contest route needs a contest first; it now names `engine contest add` (approved by the owner's blanket approval of recommendations at the start of the task) → docs/03-data-model.md § Your data
+- Data model › `users` says production's user row comes from the contest API's first write, but every contest route needs a contest first; it should name `engine contest add` (a planning-doc edit found after the plan gate, so queued for the owner's approval) → docs/owner-checklist.md § Approvals
+- Three EXPLAIN-plan tests (`test_contest_views.py::test_one_contest_reads_without_a_full_scan[contest_results|contest_record]`, `test_api_contest.py::test_the_record_is_read_for_the_contest_alone`) fail on the shared test DB, on `main`'s code too → not tracked: already tracked in TASK-080 § Context
 - Candidate decision: the owner creates the production contest from their machine with `--target live --env-file`, not a workflow → docs/decisions.md § D-183
 - The owner runs `engine contest add` against production once → docs/owner-checklist.md § Actions
 
@@ -86,7 +87,7 @@ _Approved 2026-12-01 (the owner approved the plan with all its recommendations w
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 FAIL(3, pre-existing: the same EXPLAIN-plan tests fail on main against the shared test DB, TASK-080; CI is the check) | Audit R1 PASS | Spec R1 CHANGES (data-model follow-up lacked a traceable approval: reverted and queued in Owner checklist › Approvals) → R2 APPROVE
 
 ## Blocked
 
@@ -94,7 +95,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 1 (its only failures pre-exist on main)
+- Review rounds: 2
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 0
