@@ -69,7 +69,8 @@ export async function previewImport(contestId: number, period: number, text: str
 }
 
 /** Saves the picked names as aliases (they're what the confirm matches them by), then the week's
- *  lines as one snapshot, and refreshes the page. A refusal writes no lines. */
+ *  lines as one snapshot, and refreshes the page. A refusal writes no lines. A pick made again on
+ *  a row with no game replaces its saved alias (TASK-079). */
 export async function confirmImport(
   contestId: number,
   period: number,
@@ -81,13 +82,22 @@ export async function confirmImport(
   const picked = Array.isArray(mappings) ? mappings : [];
   if (
     picked.length > 100 ||
-    !picked.every((m) => typeof m?.alias === "string" && m.alias !== "" && Number.isSafeInteger(m.team_id))
+    !picked.every(
+      (m) =>
+        typeof m?.alias === "string" &&
+        m.alias !== "" &&
+        Number.isSafeInteger(m.team_id) &&
+        typeof m.replace === "boolean",
+    )
   ) {
     return { kind: "failed", message: "Those team picks can't be saved." };
   }
   try {
     if (picked.length > 0) {
-      const saved = await saveContestAliases(contestId, { mappings: picked.map(({ alias, team_id }) => ({ alias, team_id })) });
+      // `replace` changes a saved alias that means the wrong team (TASK-079).
+      const saved = await saveContestAliases(contestId, {
+        mappings: picked.map(({ alias, team_id, replace }) => ({ alias, team_id, replace })),
+      });
       if (!saved.ok) {
         return { kind: "failed", message: detail(saved.body).message ?? "The team picks couldn't be saved." };
       }

@@ -122,6 +122,10 @@ test("journey 3: paste → 9 rows match · 1 unmatched → map → Confirm, then
   await expect(unmatched).toHaveAttribute("data-state", "needs");
   await expect(unmatched).toContainText("Needs team");
   await expect(confirmButton(page)).toBeDisabled();
+  // TASK-079 AC-1: the market line beside each matched row; of the fixture's 8 lines that differ
+  // from the market, 7 are on matched rows (Hou Texans @ Jax has no game until it is mapped).
+  await expect(page.locator("[data-slot=market-differs]")).toHaveCount(7);
+  await expect(rows.first().locator("[data-slot=market-cell]")).not.toHaveText("—");
 
   // AC-2: map both names, and Confirm saves the slate.
   await pick(page, "Hou Texans", "Houston Texans");
@@ -144,6 +148,7 @@ test("journey 3: paste → 9 rows match · 1 unmatched → map → Confirm, then
   await expect(summary(page)).toHaveText("10 rows match");
   await expect(page.locator("[data-slot=repaste-diff]")).toHaveCount(0);
   await expect(confirmButton(page)).toBeEnabled();
+  await expect(page.locator("[data-slot=market-differs]")).toHaveCount(8); // TASK-079 AC-1: all 8
 
   // AC-4: a moved line shows in the RepasteDiff, old then new, before Confirm.
   await page.getByRole("button", { name: "Paste again" }).click();
@@ -154,6 +159,10 @@ test("journey 3: paste → 9 rows match · 1 unmatched → map → Confirm, then
   await expect(moved).toHaveCount(1);
   await expect(moved).toContainText("TEX −7");
   await expect(moved).toContainText("TEX −6.5");
+  // TASK-079 AC-2: the model's cover % and rank for the game, before and after the move.
+  await expect(moved.getByLabel("Cover %")).toHaveText(/^\d+%→\d+%$/);
+  await expect(moved.getByLabel("Rank")).toHaveText(/^\d+→\d+(▲\d+|▼\d+|—)$/);
+  await expect(moved).toContainText(/(Better|Worse) for (TEX|OU)/);
 });
 
 test("AC-3: a bad paste shows its state, saves nothing, and the way back works", async ({ page }) => {

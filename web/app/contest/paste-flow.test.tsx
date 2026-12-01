@@ -79,6 +79,9 @@ function row(index: number, over: Partial<ImportRow> = {}): ImportRow {
     kickoff_at: "2026-10-10T23:30:00Z",
     page_status: "Preview",
     unmatched: [],
+    repick: [],
+    market_spread_home: null,
+    differs: false,
     ...over,
   };
 }
@@ -170,8 +173,8 @@ describe("AC-2: picking both names enables Confirm, which saves them", () => {
     expect(document.querySelectorAll('[data-slot="parsed-row"]')[9].getAttribute("data-state")).toBe("fixed");
     fireEvent.click(button);
     expect(confirm).toHaveBeenCalledWith(7, 6, TEXT, [
-      { alias: "Hou Texans", team_id: 31 },
-      { alias: "Jax", team_id: 32 },
+      { alias: "Hou Texans", team_id: 31, replace: false },
+      { alias: "Jax", team_id: 32, replace: false },
     ]);
   });
 
@@ -199,6 +202,70 @@ describe("AC-2: picking both names enables Confirm, which saves them", () => {
     fireEvent.click(screen.getByRole("button", { name: /Confirm 10 games/ }));
     expect(await screen.findByText("Every row must match one game.")).toBeTruthy();
     expect(preview).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("TASK-079 AC-1: the market line beside each row's contest line", () => {
+  it("draws a Market column, marking the rows whose lines differ", async () => {
+    const rows = [
+      row(0, { market_spread_home: 7 }),
+      row(1, { market_spread_home: 7.5, differs: true }),
+      ...Array.from({ length: 7 }, (_, i) => row(i + 2)),
+      UNMATCHED,
+    ];
+    preview.mockResolvedValue({ kind: "preview", preview: week6({ rows }) });
+    paste(hero(), TEXT);
+    await screen.findByText("Needs team");
+
+    const slate = screen.getByRole("region", { name: "Parsed slate" });
+    expect(within(slate).getByText("Market = consensus now")).toBeTruthy();
+    expect(within(slate).getByText("Market")).toBeTruthy();
+    const parsed = slate.querySelectorAll('[data-slot="parsed-row"]');
+    const market = (i: number) => parsed[i].querySelector('[data-slot="market-cell"]')!.textContent;
+    expect(market(0)).toBe("TEX −7");
+    expect(market(1)).toBe("TEX −7.5differs · TEX +0.5");
+    expect(market(9)).toBe("—");
+    expect(slate.querySelectorAll('[data-slot="market-differs"]')).toHaveLength(1);
+  });
+});
+
+describe("TASK-079 AC-3: a name saved for the wrong team is picked again at Confirm", () => {
+  it("offers the picker on a row with no game, and Confirm replaces the alias", async () => {
+    const BUF = team(33, "nfl", "Buffalo", "BUF", "Bills");
+    const wrong = row(9, {
+      away_name: "Hou Texans",
+      home_name: "Jax",
+      status: "no_game",
+      game_id: null,
+      sport_id: null,
+      away_team: BUF,
+      home_team: JAX,
+      spread_home: 1,
+      repick: [
+        { name: "Hou Texans", candidates: [HOU, JAX] },
+        { name: "Jax", candidates: [JAX, HOU] },
+      ],
+    });
+    const rows = [...Array.from({ length: 9 }, (_, i) => row(i)), wrong];
+    preview.mockResolvedValue({ kind: "preview", preview: week6({ rows }) });
+    confirm.mockResolvedValue({ kind: "confirmed" });
+    paste(hero(), TEXT);
+
+    await screen.findByText("No game that day");
+    const parsed = () => document.querySelectorAll('[data-slot="parsed-row"]')[9];
+    expect(parsed().getAttribute("data-state")).toBe("needs");
+    expect(parsed().textContent).toContain("Buffalo Bills");
+    // The preview's transition may still be pending (the button reads "Saving…") until it settles.
+    expect((await screen.findByRole("button", { name: /Confirm 10 games/ })).hasAttribute("disabled")).toBe(true);
+
+    fireEvent.click(within(screen.getByRole("list", { name: "Teams “Hou Texans” may mean" })).getByText("Houston Texans"));
+
+    expect(parsed().getAttribute("data-state")).toBe("fixed");
+    expect(parsed().textContent).toContain("Houston Texans");
+    const button = screen.getByRole("button", { name: /Confirm 10 games/ });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(button);
+    expect(confirm).toHaveBeenCalledWith(7, 6, TEXT, [{ alias: "Hou Texans", team_id: 31, replace: true }]);
   });
 });
 
@@ -245,6 +312,8 @@ describe("AC-4: a re-paste lists each moved line before Confirm", () => {
             old_spread_home: 7,
             old_captured_at: "2026-10-09T02:00:00Z",
             new_spread_home: 6.5,
+            was: null,
+            now: null,
           },
         ],
       }),
@@ -266,6 +335,35 @@ describe("AC-4: a re-paste lists each moved line before Confirm", () => {
     expect(moved[0].textContent).toContain("TEX −7");
     expect(moved[0].textContent).toContain("TEX −6.5");
     expect(within(diff).getByText(/The other 9 games are unchanged/)).toBeTruthy();
+  });
+
+  it("TASK-079 AC-2: gives the moved game's cover % and rank before and after, for the model's side", async () => {
+    preview.mockResolvedValue({
+      kind: "preview",
+      preview: week6({
+        changes: [
+          {
+            index: 4,
+            game_id: 104,
+            contest_line_id: 9,
+            old_spread_home: 7,
+            old_captured_at: "2026-10-09T02:00:00Z",
+            new_spread_home: 6.5,
+            was: { rank: 5, top_n: false, cover_prob: 0.56, side: "away", no_model: false },
+            now: { rank: 4, top_n: true, cover_prob: 0.59, side: "away", no_model: false },
+          },
+        ],
+      }),
+    });
+    paste(hero(), TEXT);
+
+    const diff = await screen.findByRole("region", { name: "Contest lines that moved" });
+    for (const heading of ["Cover %", "Rank", "For the model's side"]) expect(within(diff).getByText(heading)).toBeTruthy();
+    expect(within(diff).getByText(/Texas moves into the top 4\./)).toBeTruthy();
+    const moved = within(diff.querySelector('[data-slot="moved-row"]') as HTMLElement);
+    expect(moved.getByLabelText("Cover %").textContent).toBe("56%→59%");
+    expect(moved.getByLabelText("Rank").textContent).toBe("5→4▲1");
+    expect(moved.getByText("Better for TEX, now in top 4")).toBeTruthy();
   });
 
   it("has no Re-paste once every game is locked", () => {

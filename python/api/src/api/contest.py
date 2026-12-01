@@ -36,10 +36,11 @@ what `contest_results` grades until the week's first kickoff.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Hashable, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -295,6 +296,31 @@ CONTEST_SQL = text(
     """
 )
 
+# The market's line for game `g`, as `market_line` reads it: the newest pull by the clock (its
+# consensus, else the pull's median) as `mk.spread_home`, and `game_market`'s open and close as
+# `gm`. The import's preview reads it too (TASK-079), so the paste shows the page's market line.
+MARKET_JOINS = """LEFT JOIN game_market gm ON gm.game_id = g.id
+    LEFT JOIN LATERAL (
+        SELECT coalesce(
+            min(ls.spread_home) FILTER (WHERE b.source_id = 'consensus'),
+            (percentile_cont(0.5) WITHIN GROUP (ORDER BY ls.spread_home))::numeric
+        ) AS spread_home
+        FROM line_snapshots ls
+        JOIN sportsbooks b ON b.id = ls.book_id
+        WHERE ls.game_id = g.id
+            AND ls.kind = 'snapshot'
+            AND ls.spread_home IS NOT NULL
+            AND ls.captured_at = (
+                SELECT max(x.captured_at) FROM line_snapshots x
+                WHERE x.game_id = g.id AND x.kind = 'snapshot' AND x.spread_home IS NOT NULL
+                    AND x.captured_at <= :now
+            )
+    ) mk ON true"""
+MARKET_COLUMNS = (
+    f"{CUTOFF} <= :now AS started, mk.spread_home AS pulled_spread_home,"
+    " gm.opening_spread_home, gm.closing_spread_home"
+)
+
 # The predictions: each game's newest from the shown version's succeeded runs finished by the
 # clock, made before its cutoff. A team's rank is entering its game's run's week.
 GAMES_SQL = text(
@@ -349,23 +375,7 @@ GAMES_SQL = text(
     LEFT JOIN ranks ar ON ar.team_id = g.away_team_id
         AND ar.week = p.run_week AND ar.season_type = p.run_season_type
     LEFT JOIN venues vn ON vn.id = g.venue_id
-    LEFT JOIN game_market gm ON gm.game_id = g.id
-    LEFT JOIN LATERAL (
-        SELECT coalesce(
-            min(ls.spread_home) FILTER (WHERE b.source_id = 'consensus'),
-            (percentile_cont(0.5) WITHIN GROUP (ORDER BY ls.spread_home))::numeric
-        ) AS spread_home
-        FROM line_snapshots ls
-        JOIN sportsbooks b ON b.id = ls.book_id
-        WHERE ls.game_id = g.id
-            AND ls.kind = 'snapshot'
-            AND ls.spread_home IS NOT NULL
-            AND ls.captured_at = (
-                SELECT max(x.captured_at) FROM line_snapshots x
-                WHERE x.game_id = g.id AND x.kind = 'snapshot' AND x.spread_home IS NOT NULL
-                    AND x.captured_at <= :now
-            )
-    ) mk ON true
+    {MARKET_JOINS}
     ORDER BY g.id
     """
 )
@@ -442,7 +452,7 @@ def _float(value: Decimal | float | None) -> float | None:
     return None if value is None else float(value)
 
 
-def _market(row: Row[Any]) -> float | None:
+def market_line(row: Row[Any]) -> float | None:
     """`/slate`'s current line: the newest pull by the clock, else the close once started, else
     the open. game_market's open is its earliest snapshot, which under a fixture time can be
     captured after the API's clock; with the real clock it never is."""
@@ -470,11 +480,14 @@ def _model(
 
 
 def _models(
-    games: Sequence[Row[Any]], rules_rows: Sequence[Row[Any]]
+    games: Sequence[Row[Any]],
+    rules_rows: Sequence[Row[Any]],
+    lines: Mapping[int, float] | None = None,
 ) -> dict[int, ContestModelOut | None]:
-    """Each game's model against its contest line: the page's numbers, and the writer's. A game's
-    rules and margin distribution are its prediction's run's (`choices`, fitted params), else the
-    version's newest run's."""
+    """Each game's model against its contest line (or the line `lines` gives the game): the page's
+    numbers, and the writer's. A game's rules and margin distribution are its prediction's run's
+    (`choices`, fitted params), else the version's newest run's."""
+    lines = lines or {}
     runs: dict[int, tuple[Mapping[str, Any], PickRules | None]] = {}
     for r in rules_rows:
         if r.run_id is not None:
@@ -486,8 +499,77 @@ def _models(
     models: dict[int, ContestModelOut | None] = {}
     for r in games:
         run_params, run_rules = runs.get(r.model_run_id, (params, version_rules))
-        models[r.id] = _model(r, float(r.contest_spread_home), run_rules, run_params)
+        line = lines.get(r.id, float(r.contest_spread_home))
+        models[r.id] = _model(r, line, run_rules, run_params)
     return models
+
+
+@dataclass(frozen=True)
+class Ranked:
+    """A game of the week as the page ranks it (D-174)."""
+
+    line: float  # the contest line it is ranked against
+    market: float | None
+    model: ContestModelOut | None
+    gap: MarketGap | None  # a game with no model, and a market line
+    cover_prob: float  # the model's, else the market-implied, else 0.5
+    rank: int
+    top_n: bool
+    next_best: bool
+
+    @property
+    def side(self) -> Side | None:
+        """The side it is ranked on: the model's, else the one the contest line favors."""
+        if self.model is not None:
+            return self.model.side
+        return None if self.gap is None else self.gap.side
+
+
+def ranked(
+    games: Sequence[Row[Any]],
+    rules_rows: Sequence[Row[Any]],
+    picks_per_period: int,
+    lines: Mapping[int, float] | None = None,
+) -> dict[int, Ranked]:
+    """The week's games by id, in rank order: each one's model (or market gap) against its
+    contest line, ranked by `engine.core.contest.rank`. `lines` swaps in other contest lines for
+    some games, re-ranking the week on them (the import's re-paste, TASK-079)."""
+    lines = lines or {}
+    models = _models(games, rules_rows, lines)
+    found: dict[int, tuple[float, float | None, ContestModelOut | None, MarketGap | None]] = {}
+    ranking: list[RankRow] = []
+    for r in games:
+        line = lines.get(r.id, float(r.contest_spread_home))
+        market = market_line(r)
+        model = models[r.id]
+        gap = None if model is not None or market is None else market_gap(line, market)
+        found[r.id] = (line, market, model, gap)
+        prob = model.cover_prob if model else gap.prob if gap else 0.5
+        # A game the model may not pick (an FCS team, D-047) shows its numbers but stays out of
+        # the top N, which is what contest_results grades (TASK-078).
+        may_pick = model is not None and _pickable(r)
+        ranking.append(
+            RankRow(r.id, prob, model.edge if model else None, may_pick, bool(r.started), r.cutoff)
+        )
+    out: dict[int, Ranked] = {}
+    for x in rank(ranking, picks_per_period):
+        game_id = cast(int, x.key)  # the RankRow keys above are game ids
+        line, market, model, gap = found[game_id]
+        prob = model.cover_prob if model else gap.prob if gap else 0.5
+        out[game_id] = Ranked(line, market, model, gap, prob, x.rank, x.top_n, x.next_best)
+    return out
+
+
+def read_week(
+    conn: Connection, now: datetime, contest_id: int, subject: str, period: int
+) -> tuple[list[Row[Any]], list[Row[Any]]]:
+    """The page's `games` and `rules` statements for one contest week: what `ranked` reads."""
+    found = {
+        name: list(conn.execute(sql, dict(params)).all())
+        for name, (sql, params) in queries(now, contest_id, subject, period).items()
+        if name in ("games", "rules")
+    }
+    return found["games"], found["rules"]
 
 
 def _pickable(row: Row[Any]) -> bool:
@@ -553,17 +635,12 @@ def page_from(found: Mapping[str, list[Row[Any]]], now: datetime) -> ContestPage
         raise _no_contest()
     c = found["contest"][0]
     rules = ContestRules.model_validate(c.rules)
-    models = _models(found["games"], found["rules"])
+    rows = {r.id: r for r in found["games"]}
 
-    built: dict[Hashable, dict[str, Any]] = {}
-    ranking: list[RankRow] = []
-    for r in found["games"]:
-        line = float(r.contest_spread_home)
-        market = _market(r)
-        model = models[r.id]
-        gap = None if model is not None or market is None else market_gap(line, market)
-        locked = bool(r.started)
-        built[r.id] = {
+    games: list[ContestGameOut] = []
+    for game_id, x in ranked(found["games"], found["rules"], rules.picks_per_period).items():
+        r = rows[game_id]
+        built = {
             "id": r.id,
             "sport_id": r.sport_id,
             "kickoff_at": r.kickoff_at,
@@ -579,27 +656,16 @@ def page_from(found: Mapping[str, list[Row[Any]]], now: datetime) -> ContestPage
             "away_points": r.away_points,
             "home_points": r.home_points,
             "contest_line_id": r.contest_line_id,
-            "contest_spread_home": line,
+            "contest_spread_home": x.line,
             "contest_captured_at": r.contest_captured_at,
-            "market_spread_home": market,
-            "differs": market is not None and market != line,
-            "locked": locked,
-            "no_model": model is None,
-            "model": model,
-            "market_gap": None if gap is None else _gap(gap),
+            "market_spread_home": x.market,
+            "differs": x.market is not None and x.market != x.line,
+            "locked": bool(r.started),
+            "no_model": x.model is None,
+            "model": x.model,
+            "market_gap": None if x.gap is None else _gap(x.gap),
         }
-        prob = model.cover_prob if model else gap.prob if gap else 0.5
-        # A game the model may not pick (an FCS team, D-047) shows its numbers but stays out of
-        # the top N, which is what contest_results grades (TASK-078).
-        may_pick = model is not None and _pickable(r)
-        ranking.append(
-            RankRow(r.id, prob, model.edge if model else None, may_pick, locked, r.cutoff)
-        )
-
-    games = [
-        ContestGameOut(**built[x.key], rank=x.rank, top_n=x.top_n, next_best=x.next_best)
-        for x in rank(ranking, rules.picks_per_period)
-    ]
+        games.append(ContestGameOut(**built, rank=x.rank, top_n=x.top_n, next_best=x.next_best))
     entries = [
         ContestEntryOut(
             id=e.id,
@@ -830,14 +896,10 @@ def write_model_picks(
     Returns how many were written."""
     if not line_ids:
         return 0
-    found = {
-        name: list(conn.execute(sql, dict(params)).all())
-        for name, (sql, params) in queries(now, contest_id, subject, period).items()
-        if name in ("games", "rules")
-    }
-    models = _models(found["games"], found["rules"])
+    games, rules_rows = read_week(conn, now, contest_id, subject, period)
+    models = _models(games, rules_rows)
     rows: list[dict[str, Any]] = []
-    for r in found["games"]:
+    for r in games:
         model = models[r.id]
         if r.contest_line_id not in line_ids or r.started or model is None or not _pickable(r):
             continue

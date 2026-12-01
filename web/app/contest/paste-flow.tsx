@@ -21,7 +21,9 @@ import {
   type ImportTeam,
   importSummary,
   lockNote,
+  marketCell,
   namesToPick,
+  pickerNames,
   type Picks,
   rawLines,
   refusalCopy,
@@ -47,14 +49,18 @@ import { TeamDot, TeamPicker } from "./team-picker";
 // each name it couldn't match → Confirm saves the picks as aliases and the week's lines, and the
 // page refreshes into the confirmed week (TASK-073 ranks it). Nothing is saved before Confirm.
 //
-// Left out, on purpose: the board's "Skip it, confirm 9" (the API saves every row or none, D-172),
-// "Add game manually" (out of scope) and the parsed table's Market column (not in the preview).
+// Left out, on purpose: the board's "Skip it, confirm 9" (the API saves every row or none, D-172)
+// and "Add game manually" (out of scope). The Market column and a repick row's picker (a name a
+// saved alias sends to the wrong team, replaced at Confirm) are TASK-079's.
 
 type Mode = "closed" | "paste" | "parsed";
 
 const SPORT: Record<string, string> = { cfb: "CFB", nfl: "NFL" };
 const TONE: Record<Tone, string> = { muted: "text-muted-foreground", pos: "text-pos", neg: "text-neg" };
 const LINE_PX = 18; // the raw paste's line height (h-4.5)
+// The parsed table's columns (Contest Desktop › parse): source, sport, kickoff, matchup, contest,
+// market, status.
+const COLUMNS = "md:grid-cols-[64px_44px_96px_minmax(0,1fr)_84px_110px_120px]";
 
 const BUTTON = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-label font-medium";
 const PRIMARY = cn(BUTTON, "bg-primary text-primary-foreground disabled:bg-secondary disabled:text-muted-foreground");
@@ -376,7 +382,7 @@ function Alert({ title, meta, children }: { title: string; meta?: string; childr
 
 function pickedTeam(row: ImportRow, name: string | null, picks: Picks): ImportTeam | null {
   if (name === null || !(name in picks)) return null;
-  const entry = row.unmatched.find((n) => n.name === name);
+  const entry = pickerNames(row).find((n) => n.name === name);
   return entry?.candidates.find((t) => t.id === picks[name]) ?? null;
 }
 
@@ -437,7 +443,7 @@ function Parsed({
         </button>
       </div>
 
-      <RepasteDiff preview={preview} />
+      <RepasteDiff preview={preview} picks={rules.picks_per_period} />
 
       <div className="grid items-start gap-3 xl:grid-cols-[380px_minmax(0,1fr)]">
         <RawPaste lines={lines} selected={selected} rows={preview.rows} />
@@ -451,13 +457,16 @@ function Parsed({
             <span className="text-caption text-muted-foreground max-md:hidden">
               Click a row&apos;s source to see where it came from
             </span>
+            <span className="flex-1" />
+            <span className="text-caption text-muted-foreground">Market = consensus now</span>
           </div>
-          <div className="hidden h-7.5 grid-cols-[64px_44px_96px_minmax(0,1fr)_96px_120px] items-center gap-x-2.5 border-b px-3 text-caption font-medium text-muted-foreground md:grid">
+          <div className={cn("hidden h-7.5 items-center gap-x-2.5 border-b px-3 text-caption font-medium text-muted-foreground md:grid", COLUMNS)}>
             <span>Source</span>
             <span>Sport</span>
             <span>Kickoff ET</span>
             <span>Matchup</span>
             <span className="text-right">Contest</span>
+            <span className="text-right">Market</span>
             <span>Status</span>
           </div>
           <ul>
@@ -601,9 +610,13 @@ function ParsedRow({
   const state = rowState(row, picks);
   const status = rowStatus(row, picks);
   const sport = rowSport(row);
-  const away = row.away_team ?? pickedTeam(row, row.away_name, picks);
-  const home = row.home_team ?? pickedTeam(row, row.home_name, picks);
+  // A name picked again (a repick row) shows the new team over the one its saved alias gave.
+  const away = pickedTeam(row, row.away_name, picks) ?? row.away_team;
+  const home = pickedTeam(row, row.home_name, picks) ?? row.home_team;
   const needs = state === "needs";
+  const names = pickerNames(row);
+  const repick = row.status !== "unmatched";
+  const market = marketCell(row);
   const StatusIcon = state === "fixed" ? CheckCheck : status.tone === "neg" ? CircleAlert : Check;
 
   return (
@@ -616,7 +629,7 @@ function ParsedRow({
         selected && !needs && "bg-accent",
       )}
     >
-      <div className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 px-3 py-2 md:min-h-14 md:grid-cols-[64px_44px_96px_minmax(0,1fr)_96px_120px] md:py-0">
+      <div className={cn("grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 px-3 py-2 md:min-h-14 md:py-0", COLUMNS)}>
         <button
           type="button"
           onClick={onSelect}
@@ -642,9 +655,21 @@ function ParsedRow({
           <Side team={home} raw={row.home_name} missing={needs && !home} />
           <span className="text-caption text-muted-foreground md:hidden">
             {rowKickoff(row)} · {rowLine(row)}
+            {market.line !== "—" ? ` · mkt ${market.line}${market.gap ? " ≠" : ""}` : ""}
           </span>
         </div>
         <span className="text-right text-label font-semibold whitespace-nowrap max-md:hidden">{rowLine(row)}</span>
+        <span
+          data-slot="market-cell"
+          className="flex flex-col items-end gap-px text-caption whitespace-nowrap max-md:hidden"
+        >
+          <span>{market.line}</span>
+          {market.gap ? (
+            <span data-slot="market-differs" className="text-muted-foreground">
+              {market.gap}
+            </span>
+          ) : null}
+        </span>
         <span className={cn("flex items-center gap-1.25 text-caption font-medium", TONE[status.tone])}>
           <StatusIcon aria-hidden className="size-3.25 shrink-0" />
           <span className={cn(state === "matched" && "max-md:sr-only")}>{status.text}</span>
@@ -662,11 +687,14 @@ function ParsedRow({
       {needs ? (
         <div className="flex flex-col gap-2.5 px-3 pb-3.5 md:pl-30">
           <p className="text-caption text-muted-foreground">
-            We couldn&apos;t match {row.unmatched.length === 1 ? "this name" : "these names"}. Pick the{" "}
-            {row.unmatched.length === 1 ? "team" : "teams"}; the spread and kickoff were read fine.
+            {repick
+              ? "These teams don't play each other that day. If a name went to the wrong team, pick the right one; " +
+                "the spread and kickoff were read fine."
+              : `We couldn't match ${names.length === 1 ? "this name" : "these names"}. Pick the ` +
+                `${names.length === 1 ? "team" : "teams"}; the spread and kickoff were read fine.`}
           </p>
           <div className="grid items-start gap-3 md:grid-cols-2">
-            {row.unmatched.map((n) => {
+            {names.map((n) => {
               const side = n.name === row.away_name ? "away" : "home";
               return (
                 <TeamPicker
@@ -682,7 +710,9 @@ function ParsedRow({
             })}
           </div>
           <p className="text-caption text-muted-foreground">
-            Confirm saves {row.unmatched.length === 1 ? "this name" : "these names"} for future pastes.
+            {repick
+              ? "Confirm saves the team you pick for that name, in place of the one it had, for future pastes."
+              : `Confirm saves ${names.length === 1 ? "this name" : "these names"} for future pastes.`}
           </p>
         </div>
       ) : null}
