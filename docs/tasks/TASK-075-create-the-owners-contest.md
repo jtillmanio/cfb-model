@@ -1,14 +1,14 @@
 ---
 id: TASK-075
 title: Create the owner's contest in production
-status: Ready
+status: In progress
 depends_on: [TASK-070]
 size: S
 model: sonnet
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: cb8d856
 ---
 
 # TASK-075 — Create the owner's contest in production
@@ -56,9 +56,33 @@ The owner can create their Splash contest in the production database, so the con
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Data model › `users` said production's user row comes from the contest API's first write, but every contest route needs a contest first; it now names `engine contest add` (approved by the owner's blanket approval of recommendations at the start of the task) → docs/03-data-model.md § Your data
+- Candidate decision: the owner creates the production contest from their machine with `--target live --env-file`, not a workflow → docs/decisions.md § D-183
+- The owner runs `engine contest add` against production once → docs/owner-checklist.md § Actions
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+_Approved 2026-12-01 (the owner approved the plan with all its recommendations when starting the task)._
+
+**Production route (the open question):** the owner runs the command from their own machine with `--target live --env-file ..\.env.live`, as README's `python -m db migrate --target live --env-file ..\.env.live` already does (D-015's explicit-flag path). Not a `workflow_dispatch` job: the id would sit in the run's inputs and logs, a one-time action doesn't need a workflow, and the "Changed workflow run on the branch" gate would have to write to production. Recorded as a decision.
+
+1. `python/engine/src/engine/contests.py` (new): `add_contest(conn, *, github_id, name, platform, season) -> (contest_id, created)`. Refuses a github id that isn't a positive integer (`ValueError`), upserts `users` by `github_id`, inserts the contest with the platform's preset (`splash` → `SPLASH_PRESET`) `ON CONFLICT (user_id, name) WHERE deleted_at IS NULL DO NOTHING`, then reads its id.
+2. `python/engine/src/engine/cli.py`: `engine contest add --github-id N --name … --platform splash --season N --target {test,dev,live} [--env-file PATH]`. `--github-id` is parsed as a positive integer (exit 2 before any connection). test/dev: `direct_url`, refused under `LIVE=true`. live: `live_url(--env-file)`. `--env-file` only with `--target live`. Prints that the contest was created, or that it exists and nothing was written.
+3. `docs/decisions.md`: a row for the production route and the command.
+4. `docs/owner-checklist.md` › Actions: the exact command, where the id comes from (`gh api user --jq .id`, equal to Vercel's `AUTH_ALLOWED_GITHUB_ID`), the prerequisite (production migrated past `0007`), and the check (`/contest` no longer says "No contest yet").
+
+**Files:** `engine/contests.py` (new), `engine/cli.py`, `engine/tests/test_contest_add.py` (new), `docs/owner-checklist.md`, `docs/decisions.md`, this task file.
+
+**Test strategy** (`python/engine/tests/test_contest_add.py`):
+- AC-1: `test_contest_add_creates_the_user_and_contest_once`: the CLI twice on `--target test` with a unique id gives one user and one live contest, and the second run says it exists; its rows are deleted afterwards.
+- AC-2: `test_the_stored_rules_are_the_splash_preset`: `ContestRules.model_validate(rules) == SPLASH_PRESET`.
+- AC-3: `test_a_github_id_that_is_not_a_positive_integer_is_refused` (`abc`, `0`, `-5`, `1.5`, `12abc`: exit 2, nothing written) and `test_add_contest_refuses_a_non_positive_id`; plus a review grep that no tracked file holds `.env.local`'s `AUTH_ALLOWED_GITHUB_ID` value.
+- Guards: `--env-file` without live is a usage error; live without `PRODUCTION_DATABASE_URL_UNPOOLED` exits 2.
+- AC-4: manual (the checklist item and the decision row; spec review).
+
+**Risks:** the CLI test commits to the test DB, so it uses a unique id and cleans up its own rows. Size S: no schema change, no UI.
+
+**Follow-ups:** none found at planning.
 
 ## Review log
 

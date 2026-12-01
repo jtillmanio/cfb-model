@@ -213,7 +213,7 @@ UQ `(prediction_id, market, line_snapshot_id)` · UQ `(prediction_id, market, co
 ### Your data
 Built in migration `0007` (TASK-067, D-170), except `manual_adjustments` and `bets`.
 
-**users**: `id PK`, `github_id bigint` (the API token's `sub`, D-105), `email NULL`, `name NULL` (the token carries only `sub`), `created_at` · UQ `(github_id)`. *The fixture seed writes the test DB's user (4242); in production the contest API upserts the row by `github_id` on its first write (TASK-070). No migration seeds the real account.*
+**users**: `id PK`, `github_id bigint` (the API token's `sub`, D-105), `email NULL`, `name NULL` (the token carries only `sub`), `created_at` · UQ `(github_id)`. *The fixture seed writes the test DB's user (4242); in production the owner's `engine contest add` upserts the row by `github_id` with their first contest (TASK-075, D-183), since every contest route needs a contest; the contest API's writes upsert it too (TASK-070). No migration seeds the real account.*
 
 **contests**: `id PK`, `user_id` (RESTRICT), `name` ("Work league"), `platform` (`splash|manual|…`; no CHECK, as `team_aliases.source`), `season`, `rules jsonb` (validated `ContestRules`, below), `created_at`, `deleted_at` · UQ `(id, user_id)` (the entries' composite foreign key) · UQ `(user_id, name)` WHERE `deleted_at IS NULL` · CHECK `rules` is an object
 
