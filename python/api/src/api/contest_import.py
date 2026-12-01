@@ -726,15 +726,27 @@ def save_aliases(conn: Connection, contest_id: int, subject: str, body: AliasesI
     if taken:
         raise _alias_refusal(409, "alias_conflict", "A name already means another team.", taken)
     if other:
-        conn.execute(
+        # Only while the name still means the team read above: a correction another request
+        # made in between is a 409, as a raced insert is (last writer doesn't silently win).
+        changed = conn.execute(
             text(
                 "UPDATE team_aliases a SET team_id = x.team_id"
-                " FROM unnest(CAST(:teams AS bigint[]), CAST(:aliases AS text[]))"
-                " AS x(team_id, alias)"
-                " WHERE a.source = :s AND a.alias = x.alias"
+                " FROM unnest("
+                "CAST(:teams AS bigint[]), CAST(:was AS bigint[]), CAST(:aliases AS text[])"
+                ") AS x(team_id, was, alias)"
+                " WHERE a.source = :s AND a.alias = x.alias AND a.team_id = x.was"
+                " RETURNING a.alias"
             ),
-            {"s": contest.platform, "teams": [wanted[a] for a in other], "aliases": other},
-        )
+            {
+                "s": contest.platform,
+                "teams": [wanted[a] for a in other],
+                "was": [stored[a] for a in other],
+                "aliases": other,
+            },
+        ).scalars()
+        raced = sorted(set(other) - set(changed))
+        if raced:
+            raise _alias_refusal(409, "alias_conflict", "A name was just mapped elsewhere.", raced)
     new = [a for a in wanted if a not in stored]
     if new:
         inserted = conn.execute(

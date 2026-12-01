@@ -13,9 +13,11 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
+import model_rows as m  # pyright: ignore[reportMissingImports]  (on sys.path via conftest)
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
@@ -952,6 +954,69 @@ def test_a_wrong_alias_is_corrected_and_the_next_paste_matches(
     assert row["status"] == "matched"
     assert row["game_id"] == game_ids["2026-w6-hou-jax"]
     assert row["repick"] == []
+
+
+class _Interleaved:
+    """db_conn, with another request's alias correction landing just after save_aliases reads
+    the stored aliases (the race a `replace` must not silently win)."""
+
+    def __init__(self, conn: Connection, alias: str, team_id: int) -> None:
+        self.conn, self.alias, self.team_id = conn, alias, team_id
+
+    def execute(self, statement: Any, params: Any = None) -> Any:
+        result = self.conn.execute(statement, params)
+        if str(statement).startswith("SELECT alias, team_id FROM team_aliases"):
+            rows = result.all()
+            self.conn.execute(
+                text("UPDATE team_aliases SET team_id = :t WHERE source = 'splash' AND alias = :a"),
+                {"t": self.team_id, "a": self.alias},
+            )
+            return rows
+        return result
+
+
+def test_a_replace_raced_by_another_correction_is_409_and_keeps_theirs(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    nfl_team: Callable[[str], int],
+):
+    """Schema review (TASK-079): a correction made by another request between the read and the
+    UPDATE is a 409, as a raced insert is; the other request's team stays."""
+    mapping = {"alias": "Hou Texans", "team_id": nfl_team("BUF")}
+    saved = post(api, make_token, f"{contest_id}/aliases", {"mappings": [mapping]})
+    assert saved.status_code == 200, saved.text
+    body = contest_import.AliasesIn.model_validate(
+        {"mappings": [{"alias": "Hou Texans", "team_id": nfl_team("HOU"), "replace": True}]}
+    )
+    conn = cast(Connection, _Interleaved(db_conn, "Hou Texans", nfl_team("NYJ")))
+
+    with pytest.raises(HTTPException) as refused:
+        contest_import.save_aliases(conn, contest_id, "4242", body)
+
+    assert refused.value.status_code == 409
+    detail = cast(dict[str, Any], refused.value.detail)
+    assert detail["aliases"] == ["Hou Texans"]
+    stored = db_conn.execute(
+        text("SELECT team_id FROM team_aliases WHERE source = 'splash' AND alias = 'Hou Texans'")
+    ).scalar_one()
+    assert stored == nfl_team("NYJ")
+
+
+def test_the_preview_reads_the_market_for_its_games_alone(
+    db_conn: Connection, game_ids: dict[str, int]
+):
+    """Schema review (TASK-079): MARKET_SQL reads the games, their pulls and the books through
+    index conditions on the games asked for, never a full scan (.claude/rules/database.md ›
+    Views & queries)."""
+    params = {"games": [game_ids["2026-w6-tex-ou"]], "now": at(CONTEST_NOW)}
+    plan = m.explain(db_conn, str(contest_import.MARKET_SQL), params)
+    for relation in ("games", "line_snapshots", "sportsbooks"):
+        nodes = m.scans(plan, relation)
+        assert nodes, relation
+        for node in nodes:
+            assert node["Node Type"] != "Seq Scan", (relation, node)
 
 
 def _team(team_id: int, school: str, sport: str = "cfb") -> contest_import.Team:
