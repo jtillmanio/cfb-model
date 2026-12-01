@@ -1,7 +1,7 @@
 ---
 id: TASK-080
 title: Filter the contest views' contest_lines joins by contest
-status: Review
+status: Done
 depends_on: []
 size: S
 model: opus
