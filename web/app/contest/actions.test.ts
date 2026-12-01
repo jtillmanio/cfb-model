@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addContestEntry, addContestStanding, removeContestEntry } from "@/lib/api";
+import {
+  addContestEntry,
+  addContestStanding,
+  confirmContestImport,
+  removeContestEntry,
+  saveContestAliases,
+} from "@/lib/api";
 
-import { addEntries, addEntry, removeEntry, saveStanding } from "./actions";
+import { addEntries, addEntry, confirmImport, removeEntry, saveStanding } from "./actions";
 
 // The pick and standing Server Actions (TASK-073): each is a public POST, so it checks the shape
 // of what it was sent before calling the API, maps a refusal to words, and refreshes the page
@@ -158,5 +164,29 @@ describe("saveStanding", () => {
     standing.mockResolvedValue({ ok: false, status: 422, body: { detail: [] } } as never);
     expect(await saveStanding(7, 6, 3, 14, 0.25)).toEqual({ kind: "failed", message: "The standing wasn't saved (422)." });
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirmImport (TASK-079)", () => {
+  it("saves the picks with whether each replaces a saved alias, then confirms", async () => {
+    const aliases = vi.mocked(saveContestAliases);
+    const confirmed = vi.mocked(confirmContestImport);
+    aliases.mockResolvedValue(OK);
+    confirmed.mockResolvedValue(OK);
+
+    const mappings = [
+      { alias: "Hou Texans", team_id: 31, replace: true },
+      { alias: "Jax", team_id: 32, replace: false },
+    ];
+    expect(await confirmImport(7, 6, "text", mappings)).toEqual({ kind: "confirmed" });
+
+    expect(aliases).toHaveBeenCalledWith(7, { mappings });
+    expect(confirmed).toHaveBeenCalledWith(7, { text: "text", period: 6 });
+  });
+
+  it("refuses a pick whose replace isn't a boolean without calling the API", async () => {
+    const bad = [{ alias: "Jax", team_id: 32, replace: "yes" }] as never;
+    expect((await confirmImport(7, 6, "text", bad)).kind).toBe("failed");
+    expect(vi.mocked(saveContestAliases)).not.toHaveBeenCalled();
   });
 });

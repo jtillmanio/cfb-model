@@ -812,6 +812,148 @@ def test_another_users_contest_is_404(
     assert counts(db_conn) == before
 
 
+# TASK-079: the market and the model in the preview, and correcting an alias
+
+
+def moved_tex(paste: str = WEEK_6) -> str:
+    """The Week 6 paste with Texas @ Oklahoma moved from TEX -7 to TEX -6.5."""
+    moved = paste.replace("Texas\n5-0\n-7\n", "Texas\n5-0\n-6.5\n")
+    moved = moved.replace("Oklahoma\n4-1\n+7\n", "Oklahoma\n4-1\n+6.5\n")
+    assert moved.count("6.5\n") >= 2 and moved != paste
+    return moved
+
+
+def test_preview_shows_each_games_market_and_marks_8_that_differ(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    game_ids: dict[str, int],
+    nfl_team: Callable[[str], int],
+):
+    """AC-1: each matched row carries the market line the page shows for its game. The fixture's
+    10 games give 8 that differ; a first paste matches 9 rows (no alias yet for "Hou Texans" and
+    "Jax"), so it marks 7, and the 8th once those two names are mapped."""
+    first = preview(api, make_token, contest_id).json()["rows"]
+    assert first[HOU_JAX]["market_spread_home"] is None
+    assert first[HOU_JAX]["differs"] is False
+    assert sum(r["differs"] for r in first) == 7
+
+    map_hou_jax(api, make_token, contest_id, nfl_team)
+    rows = preview(api, make_token, contest_id).json()["rows"]
+
+    shown = {g.id: g for g in page(db_conn, contest_id).games}
+    for row in rows:
+        game = shown[row["game_id"]]
+        assert row["market_spread_home"] is not None
+        assert row["market_spread_home"] == game.market_spread_home, row
+        assert row["differs"] is (row["spread_home"] != row["market_spread_home"])
+    by_source = {s: rows[i] for i, (s, _) in enumerate(GAMES)}
+    assert {s for s, r in by_source.items() if not r["differs"]} == {
+        "2026-w6-unlv-bsu",
+        "2026-w6-kc-bal",
+    }
+    assert sum(r["differs"] for r in rows) == 8
+
+
+def test_repaste_shows_the_models_cover_and_rank_before_and_after(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    game_ids: dict[str, int],
+    nfl_team: Callable[[str], int],
+):
+    """AC-2: the moved game's cover % and rank on the current lines (the page's, before) and with
+    the re-paste's lines (the page's once it is confirmed)."""
+    map_hou_jax(api, make_token, contest_id, nfl_team)
+    tex = game_ids["2026-w6-tex-ou"]
+    before = {g.id: g for g in page(db_conn, contest_id).games}[tex]
+
+    body = preview(api, make_token, contest_id, moved_tex()).json()
+
+    [change] = body["changes"]
+    moved = (change["game_id"], change["old_spread_home"], change["new_spread_home"])
+    assert moved == (tex, 7, 6.5)
+    assert before.model is not None
+    assert change["was"] == {
+        "rank": before.rank,
+        "top_n": before.top_n,
+        "cover_prob": before.model.cover_prob,
+        "side": before.model.side,
+        "no_model": False,
+    }
+
+    assert confirm(api, make_token, contest_id, moved_tex()).status_code == 200
+    after = {g.id: g for g in page(db_conn, contest_id).games}[tex]
+    assert after.contest_spread_home == 6.5 and after.model is not None
+    assert change["now"] == {
+        "rank": after.rank,
+        "top_n": after.top_n,
+        "cover_prob": after.model.cover_prob,
+        "side": after.model.side,
+        "no_model": False,
+    }
+    assert change["now"]["cover_prob"] != change["was"]["cover_prob"]  # the half point counts
+
+
+def test_a_wrong_alias_is_corrected_and_the_next_paste_matches(
+    api: TestClient,
+    make_token: MakeToken,
+    db_conn: Connection,
+    contest_id: int,
+    game_ids: dict[str, int],
+    nfl_team: Callable[[str], int],
+):
+    """AC-3: "Hou Texans" saved as Buffalo leaves its row with no game; the preview offers the name
+    again with the day's teams, `replace` changes the alias to Houston, and the next paste matches
+    the row to Houston @ Jacksonville. Without `replace` the 409 stands."""
+    wrong = post(
+        api,
+        make_token,
+        f"{contest_id}/aliases",
+        {
+            "mappings": [
+                {"alias": "Hou Texans", "team_id": nfl_team("BUF")},
+                {"alias": "Jax", "team_id": nfl_team("JAX")},
+            ]
+        },
+    )
+    assert wrong.status_code == 200, wrong.text
+
+    rows = preview(api, make_token, contest_id).json()["rows"]
+    row = rows[HOU_JAX]
+    assert row["status"] == "no_game"
+    assert row["away_team"]["id"] == nfl_team("BUF")
+    assert [n["name"] for n in row["repick"]] == ["Hou Texans", "Jax"]
+    assert nfl_team("HOU") in [t["id"] for t in row["repick"][0]["candidates"]]
+    assert all(r["repick"] == [] for r in rows if r["status"] == "matched")
+
+    houston = {"alias": "Hou Texans", "team_id": nfl_team("HOU")}
+    still = post(api, make_token, f"{contest_id}/aliases", {"mappings": [houston]})
+    assert still.status_code == 409, still.text
+    _, aliases_before = counts(db_conn)
+
+    fixed = post(
+        api, make_token, f"{contest_id}/aliases", {"mappings": [houston | {"replace": True}]}
+    )
+
+    assert fixed.status_code == 200, fixed.text
+    assert fixed.json()["aliases"] == [
+        {"alias": "Hou Texans", "team_id": nfl_team("HOU"), "created": False, "replaced": True}
+    ]
+    stored = db_conn.execute(
+        text("SELECT team_id FROM team_aliases WHERE source = 'splash' AND alias = 'Hou Texans'")
+    ).scalar_one()
+    assert stored == nfl_team("HOU")
+    assert counts(db_conn)[1] == aliases_before  # the row changed; none was added
+
+    row = preview(api, make_token, contest_id).json()["rows"][HOU_JAX]
+    assert row["status"] == "matched"
+    assert row["game_id"] == game_ids["2026-w6-hou-jax"]
+    assert row["repick"] == []
+
+
 def _team(team_id: int, school: str, sport: str = "cfb") -> contest_import.Team:
     return contest_import.Team(team_id, sport, school, None, None, None)
 

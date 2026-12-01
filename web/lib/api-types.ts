@@ -249,6 +249,11 @@ export interface components {
         AliasMappingIn: {
             /** Alias */
             alias: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
             /** Team Id */
             team_id: number;
         };
@@ -258,6 +263,8 @@ export interface components {
             alias: string;
             /** Created */
             created: boolean;
+            /** Replaced */
+            replaced: boolean;
             /** Team Id */
             team_id: number;
         };
@@ -624,6 +631,11 @@ export interface components {
             /** Away Name */
             away_name: string | null;
             away_team: components["schemas"]["ImportTeamOut"] | null;
+            /**
+             * Differs
+             * @default false
+             */
+            differs: boolean;
             /** First Line */
             first_line: number;
             /** Game Date */
@@ -639,12 +651,19 @@ export interface components {
             kickoff_at: string | null;
             /** Last Line */
             last_line: number;
+            /** Market Spread Home */
+            market_spread_home?: number | null;
             /** Matched By */
             matched_by: ("alias" | "name") | null;
             /** Page Status */
             page_status: string | null;
             /** Problem */
             problem: ("no line" | "lines disagree" | "unreadable block") | null;
+            /**
+             * Repick
+             * @default []
+             */
+            repick: components["schemas"]["ImportNameOut"][];
             /** Sport Id */
             sport_id: string | null;
             /** Spread Home */
@@ -676,7 +695,9 @@ export interface components {
         };
         /**
          * LineChangeOut
-         * @description A matched row whose line differs from the contest's current line (the re-paste diff).
+         * @description A matched row whose line differs from the contest's current line (the re-paste diff), with
+         *     the game ranked on the current lines (`was`) and on the re-paste's (`now`); both null for a
+         *     game not on the contest week's slate (TASK-079).
          */
         LineChangeOut: {
             /** Contest Line Id */
@@ -687,6 +708,7 @@ export interface components {
             index: number;
             /** New Spread Home */
             new_spread_home: number;
+            now: components["schemas"]["LineRankOut"] | null;
             /**
              * Old Captured At
              * Format: date-time
@@ -694,6 +716,23 @@ export interface components {
             old_captured_at: string;
             /** Old Spread Home */
             old_spread_home: number;
+            was: components["schemas"]["LineRankOut"] | null;
+        };
+        /**
+         * LineRankOut
+         * @description A game as the Contest page ranks it on one set of lines (D-174).
+         */
+        LineRankOut: {
+            /** Cover Prob */
+            cover_prob: number;
+            /** No Model */
+            no_model: boolean;
+            /** Rank */
+            rank: number;
+            /** Side */
+            side: ("home" | "away") | null;
+            /** Top N */
+            top_n: boolean;
         };
         /** ShellModelOut */
         ShellModelOut: {

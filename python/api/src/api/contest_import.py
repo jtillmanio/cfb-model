@@ -10,6 +10,11 @@ the two sides (either way round at a neutral site, with the line turned to the s
 Confirming also writes the model's contest picks on the new lines (`contest.write_model_picks`,
 TASK-078, D-174).
 
+The preview also shows each matched game's market line as the Contest page reads it, and for each
+line a re-paste moves, the game's cover % and rank on the current lines and on the re-paste's
+(`contest.ranked`). A row with no game whose names did resolve offers them again (`repick`), and a
+mapping with `replace` corrects a saved alias that means the wrong team (TASK-079).
+
 Every route but the reads here runs on the one connection `main.connection` gives the request, so a
 write commits or rolls back whole. The statements run in turn: a POST isn't a screen's page call,
 whose budget is one wave (docs/02 › Non-functional requirements)."""
@@ -33,7 +38,8 @@ from sqlalchemy.exc import IntegrityError
 from engine.core.contest_rules import ContestRules
 from engine.core.splash import SplashParse, SplashRow, parse_splash
 
-from .contest import write_model_picks
+from . import contest as contest_page
+from .contest import Ranked, ranked, read_week, write_model_picks
 from .users import github_id, upsert_user
 
 __all__ = ["github_id", "upsert_user"]  # re-exported: their home was here until TASK-078
@@ -44,6 +50,8 @@ MAX_CANDIDATES = 8
 MAX_TEXT = 200_000  # a full Splash page is about 15 KB
 
 RowStatus = Literal["matched", "unmatched", "no_game", "ambiguous", "duplicate", "problem"]
+# Rows whose resolved names may mean the wrong team: picking one again saves it (TASK-079)
+REPICK: frozenset[RowStatus] = frozenset({"no_game", "ambiguous"})
 ErrorCode = Literal["unparseable", "no_match", "unresolved"]
 
 
@@ -62,6 +70,8 @@ class AliasMappingIn(BaseModel):
 
     alias: str = Field(min_length=1, max_length=200)  # the name exactly as the page writes it
     team_id: int
+    # Change a name already stored for another team (a wrong pick, TASK-079); without it, 409.
+    replace: bool = False
 
 
 class AliasesIn(BaseModel):
@@ -108,6 +118,12 @@ class ImportRowOut(BaseModel):
     kickoff_at: datetime | None  # the game's when matched, else the page's
     page_status: str | None  # the page's text, e.g. "Preview", "Final"
     unmatched: list[ImportNameOut]
+    # A row with no game or more than one, whose names did resolve: each with the day's teams, so
+    # a saved alias (or an exact name) that means the wrong team can be picked again (TASK-079)
+    repick: list[ImportNameOut] = []
+    # The game's market line as the Contest page reads it, on the stored home side (TASK-079)
+    market_spread_home: float | None = None
+    differs: bool = False  # the row's line and the market's differ
 
 
 class ImportCountsOut(BaseModel):
@@ -117,8 +133,20 @@ class ImportCountsOut(BaseModel):
     problem: int
 
 
+class LineRankOut(BaseModel):
+    """A game as the Contest page ranks it on one set of lines (D-174)."""
+
+    rank: int
+    top_n: bool
+    cover_prob: float  # the model's displayed cover probability, else the market-implied
+    side: Literal["home", "away"] | None  # the side it ranks on: the model's, else the gap's
+    no_model: bool
+
+
 class LineChangeOut(BaseModel):
-    """A matched row whose line differs from the contest's current line (the re-paste diff)."""
+    """A matched row whose line differs from the contest's current line (the re-paste diff), with
+    the game ranked on the current lines (`was`) and on the re-paste's (`now`); both null for a
+    game not on the contest week's slate (TASK-079)."""
 
     index: int
     game_id: int
@@ -126,6 +154,8 @@ class LineChangeOut(BaseModel):
     old_spread_home: float
     old_captured_at: datetime
     new_spread_home: float
+    was: LineRankOut | None
+    now: LineRankOut | None
 
 
 class ImportPreviewOut(BaseModel):
@@ -165,6 +195,7 @@ class AliasOut(BaseModel):
     alias: str
     team_id: int
     created: bool
+    replaced: bool  # it meant another team until this request
 
 
 class AliasesOut(BaseModel):
@@ -191,6 +222,7 @@ class ContestRef:
     id: int
     platform: str
     sports: tuple[str, ...]
+    picks_per_period: int
 
 
 def find_contest(conn: Connection, contest_id: int, subject: str) -> ContestRef:
@@ -205,7 +237,7 @@ def find_contest(conn: Connection, contest_id: int, subject: str) -> ContestRef:
     if row is None:
         raise HTTPException(404, "No such contest")
     rules = ContestRules.model_validate(row.rules)
-    return ContestRef(row.id, row.platform, rules.sports)
+    return ContestRef(row.id, row.platform, rules.sports, rules.picks_per_period)
 
 
 # Matching
@@ -297,6 +329,17 @@ def _pair(row: SplashRow, games: Sequence[Game], away: list[Team], home: list[Te
     return flipped, True
 
 
+def _named(
+    sides: Iterable[tuple[str | None, list[Team]]], day: Sequence[Team], resolved: bool
+) -> list[ImportNameOut]:
+    """The row's names that resolved to a team (or didn't), each with the day's likely teams."""
+    return [
+        ImportNameOut(name=n, candidates=candidates(n, day))
+        for n, teams in sides
+        if n is not None and bool(teams) == resolved
+    ]
+
+
 def match_rows(parse: SplashParse, names: Names, games: Sequence[Game]) -> list[Matched]:
     """Every parsed row, in page order, with its status. None is dropped."""
     teams_by_day: dict[date, dict[int, Team]] = defaultdict(dict)
@@ -310,16 +353,9 @@ def match_rows(parse: SplashParse, names: Names, games: Sequence[Game]) -> list[
         status: RowStatus
         game: Game | None = None
         flipped = False
-        unmatched = [
-            ImportNameOut(
-                name=n,
-                candidates=candidates(n, teams_by_day.get(row.game_date, {}).values())
-                if row.game_date
-                else [],
-            )
-            for n, ts in ((row.away_name, away), (row.home_name, home))
-            if n is not None and not ts
-        ]
+        sides = ((row.away_name, away), (row.home_name, home))
+        day = list(teams_by_day.get(row.game_date, {}).values()) if row.game_date else []
+        unmatched = _named(sides, day, resolved=False)
         if row.away_name is None or unmatched:
             status = "unmatched"
         else:
@@ -360,6 +396,7 @@ def match_rows(parse: SplashParse, names: Names, games: Sequence[Game]) -> list[
             kickoff_at=row.kickoff_at if game is None else game.kickoff_at,
             page_status=row.status,
             unmatched=unmatched,
+            repick=_named(sides, day, resolved=True) if status in REPICK else [],
         )
         matched.append(Matched(row, out, spread))
     return matched
@@ -420,6 +457,17 @@ CURRENT_LINES_SQL = text(
             g.kickoff_at, (g.game_date + 1)::timestamp AT TIME ZONE 'America/New_York'
         )
     ORDER BY l.game_id, l.captured_at DESC, l.id DESC
+    """
+)
+
+
+# Each matched game's market line as the Contest page reads it (`contest.market_line`, TASK-079).
+MARKET_SQL = text(
+    f"""
+    SELECT g.id, {contest_page.MARKET_COLUMNS}
+    FROM games g
+    {contest_page.MARKET_JOINS}
+    WHERE g.id = ANY(:games)
     """
 )
 
@@ -498,13 +546,13 @@ def preview(
 ) -> ImportPreviewOut:
     contest = find_contest(conn, contest_id, subject)
     parse, matched = read_paste(conn, contest, body)
-    rows = [m.out for m in matched]
+    rows = _with_market(conn, [m.out for m in matched], now)
     playing = {
         m.out.game_id: m
         for m in matched
         if m.out.status == "matched" and m.spread_home is not None  # a pick'em line is 0
     }
-    changes = []
+    moved: list[tuple[int, float, Any]] = []  # (the row's index, its line, the current line)
     if playing:
         current = conn.execute(
             CURRENT_LINES_SQL, {"contest": contest.id, "games": list(playing), "now": now}
@@ -512,17 +560,30 @@ def preview(
         for line in current:
             m = playing[line.game_id]
             if m.spread_home is not None and m.spread_home != line.spread_home:
-                changes.append(
-                    LineChangeOut(
-                        index=m.out.index,
-                        game_id=line.game_id,
-                        contest_line_id=line.id,
-                        old_spread_home=float(line.spread_home),
-                        old_captured_at=line.captured_at,
-                        new_spread_home=float(m.spread_home),
-                    )
-                )
-    changes.sort(key=lambda c: c.index)
+                moved.append((m.out.index, float(m.spread_home), line))
+    before: dict[int, Ranked] = {}
+    after: dict[int, Ranked] = {}
+    if moved:  # the week as the page ranks it now, and again on the re-paste's lines
+        games, rules_rows = read_week(conn, now, contest.id, subject, body.period)
+        n = contest.picks_per_period
+        before = ranked(games, rules_rows, n)
+        after = ranked(games, rules_rows, n, {line.game_id: new for _, new, line in moved})
+    changes = sorted(
+        (
+            LineChangeOut(
+                index=index,
+                game_id=line.game_id,
+                contest_line_id=line.id,
+                old_spread_home=float(line.spread_home),
+                old_captured_at=line.captured_at,
+                new_spread_home=new,
+                was=_rank_out(before.get(line.game_id)),
+                now=_rank_out(after.get(line.game_id)),
+            )
+            for index, new, line in moved
+        ),
+        key=lambda c: c.index,
+    )
     return ImportPreviewOut(
         contest_id=contest.id,
         period=body.period,
@@ -530,6 +591,37 @@ def preview(
         rows=rows,
         counts=counts(rows),
         changes=changes,
+    )
+
+
+def _with_market(
+    conn: Connection, rows: list[ImportRowOut], now: datetime
+) -> list[ImportRowOut]:
+    """Each row with its game's market line, in one statement (TASK-079)."""
+    games = sorted({r.game_id for r in rows if r.game_id is not None})
+    if not games:
+        return rows
+    markets = {
+        r.id: contest_page.market_line(r)
+        for r in conn.execute(MARKET_SQL, {"games": games, "now": now})
+    }
+    out = []
+    for r in rows:
+        market = None if r.game_id is None else markets.get(r.game_id)
+        differs = market is not None and r.spread_home is not None and market != r.spread_home
+        out.append(r.model_copy(update={"market_spread_home": market, "differs": differs}))
+    return out
+
+
+def _rank_out(game: Ranked | None) -> LineRankOut | None:
+    if game is None:
+        return None
+    return LineRankOut(
+        rank=game.rank,
+        top_n=game.top_n,
+        cover_prob=game.cover_prob,
+        side=game.side,
+        no_model=game.model is None,
     )
 
 
@@ -599,13 +691,18 @@ def _insert_lines(
 
 def save_aliases(conn: Connection, contest_id: int, subject: str, body: AliasesIn) -> AliasesOut:
     """Each name as the contest's platform writes it, mapped to a team of the contest's sports.
-    A mapping already stored is skipped; one naming another team refuses the whole request."""
+    A mapping already stored is skipped. One naming another team refuses the whole request, unless
+    it says `replace`: then the stored alias is changed to the new team (a wrong pick corrected,
+    TASK-079), an upsert of the reference row by its `(source, alias)` key (hard rule 3)."""
     upsert_user(conn, subject)
     contest = find_contest(conn, contest_id, subject)
     wanted: dict[str, int] = {}
+    replace: set[str] = set()
     for m in body.mappings:
         if wanted.setdefault(m.alias, m.team_id) != m.team_id:
             raise _alias_refusal(409, "alias_conflict", "A name is mapped to two teams.", [m.alias])
+        if m.replace:
+            replace.add(m.alias)
     teams = {
         r.id: r.sport_id
         for r in conn.execute(
@@ -624,9 +721,20 @@ def save_aliases(conn: Connection, contest_id: int, subject: str, body: AliasesI
             {"s": contest.platform, "a": list(wanted)},
         )
     }
-    taken = [a for a, t in wanted.items() if a in stored and stored[a] != t]
+    other = [a for a, t in wanted.items() if a in stored and stored[a] != t]
+    taken = [a for a in other if a not in replace]
     if taken:
         raise _alias_refusal(409, "alias_conflict", "A name already means another team.", taken)
+    if other:
+        conn.execute(
+            text(
+                "UPDATE team_aliases a SET team_id = x.team_id"
+                " FROM unnest(CAST(:teams AS bigint[]), CAST(:aliases AS text[]))"
+                " AS x(team_id, alias)"
+                " WHERE a.source = :s AND a.alias = x.alias"
+            ),
+            {"s": contest.platform, "teams": [wanted[a] for a in other], "aliases": other},
+        )
     new = [a for a in wanted if a not in stored]
     if new:
         inserted = conn.execute(
@@ -645,7 +753,10 @@ def save_aliases(conn: Connection, contest_id: int, subject: str, body: AliasesI
     return AliasesOut(
         source=contest.platform,
         created=len(new),
-        aliases=[AliasOut(alias=a, team_id=t, created=a in new) for a, t in wanted.items()],
+        aliases=[
+            AliasOut(alias=a, team_id=t, created=a in new, replaced=a in other)
+            for a, t in wanted.items()
+        ],
     )
 
 

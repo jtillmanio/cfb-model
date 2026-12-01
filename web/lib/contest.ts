@@ -95,21 +95,36 @@ export function teamAbbr(team: ImportTeam): string {
   return team.abbreviation ?? team.school;
 }
 
-/** What a row needs from the picker: the names it couldn't match, while unmatched. */
+export type ImportName = ImportRow["unmatched"][number];
+
+/** A row whose names resolved but pair no single game: a saved alias may mean the wrong team (TASK-079). */
+function isRepick(row: ImportRow): boolean {
+  return (row.status === "no_game" || row.status === "ambiguous") && row.repick.length > 0;
+}
+
+/** The names the picker offers for a row, with their candidates: the ones it couldn't match, or a repick row's. */
+export function pickerNames(row: ImportRow): ImportName[] {
+  if (row.status === "unmatched") return row.unmatched;
+  return isRepick(row) ? row.repick : [];
+}
+
+/** What a row needs from the picker: the names it couldn't match, while unmatched, or a repick row's names. */
 export function namesToPick(row: ImportRow): string[] {
-  return row.status === "unmatched" ? row.unmatched.map((n) => n.name) : [];
+  return pickerNames(row).map((n) => n.name);
 }
 
 /**
  * - `matched`: the API matched it.
- * - `fixed`: unmatched, and every name it couldn't match is picked (saved at Confirm).
- * - `needs`: unmatched, with a name still to pick.
+ * - `fixed`: unmatched, and every name it couldn't match is picked; or a repick row with a name picked
+ *   again (saved at Confirm, replacing the alias).
+ * - `needs`: unmatched with a name still to pick, or a repick row with none picked yet.
  * - `blocked`: no game that day, more than one, listed twice, or a problem: the picker can't fix it.
  */
 export type RowState = "matched" | "fixed" | "needs" | "blocked";
 
 export function rowState(row: ImportRow, picks: Picks): RowState {
   if (row.status === "matched") return "matched";
+  if (isRepick(row)) return namesToPick(row).some((name) => name in picks) ? "fixed" : "needs";
   if (row.status !== "unmatched" || row.unmatched.length === 0) return "blocked";
   return namesToPick(row).every((name) => name in picks) ? "fixed" : "needs";
 }
@@ -124,7 +139,7 @@ export function rowStatus(row: ImportRow, picks: Picks): { text: string; tone: T
     case "fixed":
       return { text: "Fixed", tone: "pos" };
     case "needs":
-      return { text: "Needs team", tone: "neg" };
+      return { text: isRepick(row) ? (BLOCKED[row.status] ?? "Can't match") : "Needs team", tone: "neg" };
     case "blocked":
       return { text: BLOCKED[row.problem ?? row.status] ?? "Can't match", tone: "neg" };
   }
@@ -224,10 +239,29 @@ export function canConfirm(preview: ImportPreview | null, picks: Picks): boolean
   });
 }
 
-/** The picks Confirm saves as aliases first: one per name, for the names unmatched rows need. */
+/**
+ * The picks Confirm saves as aliases first: one per name the rows offer the picker. A repick row's
+ * name replaces the alias it has (TASK-079); an unmatched name has none, so a clash stays a refusal.
+ */
 export function aliasMappings(preview: ImportPreview, picks: Picks): AliasesIn["mappings"] {
+  const replace = new Set(preview.rows.filter(isRepick).flatMap(namesToPick));
   const names = new Set(preview.rows.flatMap(namesToPick));
-  return [...names].filter((name) => name in picks).map((name) => ({ alias: name, team_id: picks[name] }));
+  return [...names]
+    .filter((name) => name in picks)
+    .map((name) => ({ alias: name, team_id: picks[name], replace: replace.has(name) }));
+}
+
+/** The parsed table's Market cell: the market's line (`TEX −7.5`), and `differs · TEX +0.5` when the row's differs. */
+export function marketCell(row: ImportRow): { line: string; gap: string | null } {
+  const market = row.market_spread_home ?? null;
+  if (market === null || !row.home_team || !row.away_team || row.game_id === null) return { line: "—", gap: null };
+  const home = teamAbbr(row.home_team);
+  const away = teamAbbr(row.away_team);
+  const line = formatSpread(market, home, away);
+  if (!row.differs || row.spread_home === null) return { line, gap: null };
+  // As the slate's ≠ chip: a bigger home spread on the contest helps the home side.
+  const gap = row.spread_home - market;
+  return { line, gap: `differs · ${gap > 0 ? home : away} ${formatLineNumber(Math.abs(gap), "home")}` };
 }
 
 /** Splash's single lock time, read as the last kickoff, beside the contest's own lock rule. */
@@ -312,16 +346,35 @@ export type MovedRow = {
   was: string;
   /** `TEX −6.5` */
   now: string;
+  /** The game's cover %, on the current lines then the re-paste's (`56%` → `59%`, `~54%` with no model); null off the slate. */
+  cover: { was: string; now: string } | null;
+  /** Its rank then → now, and the move: `▲1`, `▼2`, `—`. */
+  rank: { was: string; now: string; move: string; tone: Tone } | null;
+  /** What the move means for the side it ranks on: `Better for BYU, now in top 4`; null with no side. */
+  verdict: { text: string; tone: Tone } | null;
+  /** The ranked side's team, and whether the move took it into (`in`) or out of (`out`) the top N. */
+  crossed: { team: ImportTeam; way: "in" | "out"; rank: number } | null;
 };
 
-/** Each matched row whose line differs from the contest's current one, in page order. */
-export function movedRows(preview: ImportPreview): MovedRow[] {
+/**
+ * Each matched row whose line differs from the contest's current one, in page order, with the
+ * game's cover % and rank as the page ranks it before and after the re-paste (TASK-079).
+ */
+export function movedRows(preview: ImportPreview, picks: number): MovedRow[] {
   const rows = new Map(preview.rows.map((r) => [r.index, r]));
   return preview.changes.flatMap((change) => {
     const row = rows.get(change.index);
     if (!row?.away_team || !row.home_team) return [];
     const home = teamAbbr(row.home_team);
     const away = teamAbbr(row.away_team);
+    const { was, now } = change;
+    const ranked = was && now ? { was, now } : null;
+    const side = now?.side ?? was?.side ?? null;
+    const team = side === "home" ? row.home_team : side === "away" ? row.away_team : null;
+    const crossed =
+      ranked && team && ranked.was.top_n !== ranked.now.top_n
+        ? { team, way: ranked.now.top_n ? ("in" as const) : ("out" as const), rank: ranked.now.rank }
+        : null;
     return [
       {
         index: change.index,
@@ -329,9 +382,64 @@ export function movedRows(preview: ImportPreview): MovedRow[] {
         home: row.home_team,
         was: formatSpread(change.old_spread_home, home, away),
         now: formatSpread(change.new_spread_home, home, away),
+        cover: ranked
+          ? {
+              was: formatCoverPct(ranked.was.cover_prob, { marketImplied: ranked.was.no_model }),
+              now: formatCoverPct(ranked.now.cover_prob, { marketImplied: ranked.now.no_model }),
+            }
+          : null,
+        rank: ranked ? rankMove(ranked.was.rank, ranked.now.rank) : null,
+        verdict: ranked && team ? verdict(change, side!, teamAbbr(team), ranked, crossed, picks) : null,
+        crossed,
       },
     ];
   });
+}
+
+function rankMove(was: number, now: number): NonNullable<MovedRow["rank"]> {
+  const up = was - now;
+  return {
+    was: String(was),
+    now: String(now),
+    move: up > 0 ? `▲${up}` : up < 0 ? `▼${-up}` : "—",
+    tone: up > 0 ? "pos" : up < 0 ? "neg" : "muted",
+  };
+}
+
+type Ranks = { was: NonNullable<LineChange["was"]>; now: NonNullable<LineChange["now"]> };
+
+function verdict(
+  change: LineChange,
+  side: Side,
+  team: string,
+  ranked: Ranks,
+  crossed: MovedRow["crossed"],
+  picks: number,
+): NonNullable<MovedRow["verdict"]> {
+  // A bigger home spread is more points for the home side, fewer for the away side.
+  const better = side === "home" ? change.new_spread_home > change.old_spread_home : change.new_spread_home < change.old_spread_home;
+  const where = crossed
+    ? crossed.way === "in"
+      ? `now in top ${picks}`
+      : `out of top ${picks}`
+    : ranked.was.rank === ranked.now.rank
+      ? "same rank"
+      : formatOrdinal(ranked.now.rank);
+  return { text: `${better ? "Better" : "Worse"} for ${team}, ${where}`, tone: better ? "pos" : "neg" };
+}
+
+/** The banner's line on the top-N cutoff: `BYU moves into the top 4; Notre Dame drops to 5th.`; null when no game crosses it. */
+export function movedSummary(moved: readonly MovedRow[], picks: number): string | null {
+  const parts = moved.flatMap((m) =>
+    m.crossed
+      ? [
+          m.crossed.way === "in"
+            ? `${teamName(m.crossed.team)} moves into the top ${picks}`
+            : `${teamName(m.crossed.team)} drops to ${formatOrdinal(m.crossed.rank)}`,
+        ]
+      : [],
+  );
+  return parts.length ? `${parts.join("; ")}.` : null;
 }
 
 /** The RepasteDiff's heading: `2 contest lines moved since Thu 10:00 PM`. */

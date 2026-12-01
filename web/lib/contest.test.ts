@@ -10,9 +10,13 @@ import {
   type ImportPreview,
   type ImportRow,
   type ImportTeam,
+  type LineChange,
   lockNote,
+  marketCell,
   movedRows,
+  movedSummary,
   movedTitle,
+  namesToPick,
   rawLines,
   refusalCopy,
   rowLine,
@@ -78,6 +82,9 @@ function row(index: number, over: Partial<ImportRow> = {}): ImportRow {
     kickoff_at: "2026-10-10T23:30:00Z",
     page_status: "Preview",
     unmatched: [],
+    repick: [],
+    market_spread_home: null,
+    differs: false,
     ...over,
   };
 }
@@ -179,8 +186,8 @@ describe("AC-2: picking both names enables Confirm and saves them as aliases", (
     expect(importSummary(WEEK6, picks)).toMatchObject({ matched: "10 rows match", unmatched: null });
     expect(canConfirm(WEEK6, picks)).toBe(true);
     expect(aliasMappings(WEEK6, { ...picks, Other: 9 })).toEqual([
-      { alias: "Hou Texans", team_id: 31 },
-      { alias: "Jax", team_id: 32 },
+      { alias: "Hou Texans", team_id: 31, replace: false },
+      { alias: "Jax", team_id: 32, replace: false },
     ]);
   });
 
@@ -278,6 +285,8 @@ describe("AC-4: a re-paste lists each moved line, old then new", () => {
           old_spread_home: 7,
           old_captured_at: "2026-10-09T02:00:00Z",
           new_spread_home: 6.5,
+          was: null,
+          now: null,
         },
         {
           index: 1,
@@ -286,15 +295,134 @@ describe("AC-4: a re-paste lists each moved line, old then new", () => {
           old_spread_home: 1,
           old_captured_at: "2026-10-09T01:10:00Z",
           new_spread_home: -2.5,
+          was: null,
+          now: null,
         },
       ],
     });
-    expect(movedRows(moved).map(({ index, was, now }) => ({ index, was, now }))).toEqual([
+    expect(movedRows(moved, 4).map(({ index, was, now }) => ({ index, was, now }))).toEqual([
       { index: 0, was: "TEX −7", now: "TEX −6.5" },
       { index: 1, was: "TEX −1", now: "OU −2.5" },
     ]);
     expect(movedTitle(moved.changes)).toBe("2 contest lines moved since Thu 10:00 PM");
-    expect(movedRows(WEEK6)).toEqual([]);
+    expect(movedRows(WEEK6, 4)).toEqual([]);
+  });
+});
+
+// TASK-079: the market beside each row, the model's numbers in the re-paste diff, and a saved
+// alias picked again.
+
+const BUF = team(33, "nfl", "Buffalo", "BUF", "Bills");
+
+function rank(r: number, cover: number, over: Partial<LineChange["now"] & object> = {}): LineChange["now"] {
+  return { rank: r, top_n: r <= 4, cover_prob: cover, side: "away", no_model: false, ...over };
+}
+
+function change(index: number, old: number, now: number, ranks: Pick<LineChange, "was" | "now">): LineChange {
+  const at = "2026-10-09T02:00:00Z";
+  return { index, game_id: 100 + index, contest_line_id: index + 1, old_spread_home: old, old_captured_at: at, new_spread_home: now, ...ranks };
+}
+
+describe("TASK-079 AC-1: each row's market line beside its contest line", () => {
+  it("writes the market's line on its favorite's side", () => {
+    expect(marketCell(row(0, { market_spread_home: 7 }))).toEqual({ line: "TEX −7", gap: null });
+  });
+
+  it("marks a row whose line differs with the side the contest line favors and the gap", () => {
+    // Contest TEX −7, market TEX −7.5: the contest gives Texas half a point.
+    expect(marketCell(row(0, { market_spread_home: 7.5, differs: true }))).toEqual({
+      line: "TEX −7.5",
+      gap: "differs · TEX +0.5",
+    });
+    // Contest OU −2.5, market OU −1.5: Oklahoma lays a point more, so the contest favors Texas.
+    expect(marketCell(row(1, { spread_home: -2.5, market_spread_home: -1.5, differs: true }))).toEqual({
+      line: "OU −1.5",
+      gap: "differs · TEX +1",
+    });
+  });
+
+  it("shows a dash for a row with no game or no market line", () => {
+    expect(marketCell(row(0))).toEqual({ line: "—", gap: null });
+    expect(marketCell(UNMATCHED)).toEqual({ line: "—", gap: null });
+  });
+});
+
+describe("TASK-079 AC-2: a moved line's cover % and rank, before and after", () => {
+  const tex = change(0, 7, 6.5, { was: rank(5, 0.56), now: rank(4, 0.59) });
+  const ou = change(1, -2.5, -3.5, { was: rank(3, 0.57, { side: "home" }), now: rank(3, 0.55, { side: "home" }) });
+  const nd = change(2, 1, 2, { was: rank(2, 0.6), now: rank(6, 0.52) });
+  const moved = preview([row(0), row(1, { spread_home: -3.5 }), row(2, { spread_home: 2 })], { changes: [tex, ou, nd] });
+
+  it("gives each moved row its cover % and rank then → now, and what it means for the ranked side", () => {
+    const rows = movedRows(moved, 4);
+    expect(rows.map(({ cover, rank: r, verdict }) => ({ cover, rank: r, verdict }))).toEqual([
+      {
+        cover: { was: "56%", now: "59%" },
+        rank: { was: "5", now: "4", move: "▲1", tone: "pos" },
+        verdict: { text: "Better for TEX, now in top 4", tone: "pos" },
+      },
+      {
+        cover: { was: "57%", now: "55%" },
+        rank: { was: "3", now: "3", move: "—", tone: "muted" },
+        verdict: { text: "Worse for OU, same rank", tone: "neg" },
+      },
+      {
+        cover: { was: "60%", now: "52%" },
+        rank: { was: "2", now: "6", move: "▼4", tone: "neg" },
+        verdict: { text: "Worse for TEX, out of top 4", tone: "neg" },
+      },
+    ]);
+  });
+
+  it("says which games cross the top-4 cutoff", () => {
+    expect(movedSummary(movedRows(moved, 4), 4)).toBe("Texas moves into the top 4; Texas drops to 6th.");
+    expect(movedSummary(movedRows(preview([row(1)], { changes: [ou] }), 4), 4)).toBeNull();
+  });
+
+  it("writes a no-model game's cover as market-implied, and a dash for a game off the slate", () => {
+    const nfl = change(0, 3, 2.5, { was: rank(7, 0.54, { no_model: true }), now: rank(8, 0.52, { no_model: true }) });
+    const off = change(1, 1, 2, { was: null, now: null });
+    const [implied, none] = movedRows(preview([row(0), row(1)], { changes: [nfl, off] }), 4);
+    expect(implied.cover).toEqual({ was: "~54%", now: "~52%" });
+    expect(implied.verdict).toEqual({ text: "Better for TEX, 8th", tone: "pos" });
+    expect(none).toMatchObject({ cover: null, rank: null, verdict: null });
+  });
+});
+
+describe("TASK-079 AC-3: a name saved for the wrong team can be picked again", () => {
+  // "Hou Texans" was saved as Buffalo, so no game that day pairs the row's teams.
+  const WRONG = row(9, {
+    away_name: "Hou Texans",
+    home_name: "Jax",
+    status: "no_game",
+    game_id: null,
+    sport_id: null,
+    away_team: BUF,
+    home_team: JAX,
+    spread_home: 1,
+    repick: [
+      { name: "Hou Texans", candidates: [HOU] },
+      { name: "Jax", candidates: [JAX] },
+    ],
+  });
+  const week = preview([row(0), WRONG]);
+
+  it("offers the row's names in the picker instead of blocking it", () => {
+    expect(namesToPick(WRONG)).toEqual(["Hou Texans", "Jax"]);
+    expect(rowState(WRONG, {})).toBe("needs");
+    expect(rowStatus(WRONG, {})).toEqual({ text: "No game that day", tone: "neg" });
+    expect(canConfirm(week, {})).toBe(false);
+  });
+
+  it("is fixed once one name is picked again, and Confirm replaces that alias", () => {
+    const picks = { "Hou Texans": 31 };
+    expect(rowState(WRONG, picks)).toBe("fixed");
+    expect(canConfirm(week, picks)).toBe(true);
+    expect(aliasMappings(week, picks)).toEqual([{ alias: "Hou Texans", team_id: 31, replace: true }]);
+  });
+
+  it("still blocks a row with no game whose names didn't resolve", () => {
+    expect(rowState(row(0, { status: "no_game", game_id: null }), {})).toBe("blocked");
   });
 });
 
