@@ -1,14 +1,14 @@
 ---
 id: TASK-080
 title: Filter the contest views' contest_lines joins by contest
-status: Ready
+status: In progress
 depends_on: []
 size: S
 model: opus
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: f72753d
 ---
 
 # TASK-080 — Filter the contest views' contest_lines joins by contest
@@ -28,7 +28,7 @@ Reading one contest's results or record reads only that contest's contest lines,
 
 Each item names an observable result and an expected value or state.
 
-- [ ] AC-1: With 100 more `contest_lines` rows for another contest in the test transaction, `EXPLAIN SELECT * FROM contest_results WHERE contest_id = <the fixture contest>` (sequential scans priced out) reads `contest_lines` only by index with a condition (a test); the same for `contest_record`.
+- [ ] AC-1: With 2000 more `contest_lines` rows for another contest, each with a model pick, in the test transaction, `EXPLAIN SELECT * FROM contest_results WHERE contest_id = <the fixture contest>` (sequential scans and nested loops priced out) reads `contest_lines` only by index with a condition (a test); the same for `contest_record`.
 - [ ] AC-2: `contest_results` and `contest_record` return the same rows for the fixture contest as before the change (the existing view tests pass unchanged).
 
 ## Out of scope
@@ -51,7 +51,46 @@ _Work noticed during this task and deliberately left out. Each bullet ends `→ 
 
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved by the owner on 2026-12-01. This is a database change: two views are rewritten and re-applied, with no migration and no column change (the release re-applies views).
+
+**Cause, reproduced on the local test DB** (2,025 `contest_lines`, 162 `picks`): `contest_results`' model branch merge-joins a full, unconditioned `ix_picks_contest_line_id` scan against the contest's lines. As tables grow, the planner can do the same over `pk_contest_lines` in the entries branch and in `contest_record`'s model branch. The three tests named in Context fail on base code.
+
+### Steps
+
+1. Test first: add `test_one_contest_reads_without_a_full_scan_among_other_contests[contest_results|contest_record]` to `python/db/tests/test_contest_views.py`. In the test transaction it adds a second contest with 2000 `contest_lines` rows (one game, 2000 `captured_at` values), each with a model pick, in set-based inserts (Revision 1), then asserts the `READS` checks on the seeded contest's EXPLAIN plan: no Seq Scan, and every `contest_entries`/`contest_lines`/`picks` scan has an index condition. Confirm it fails on the current views.
+2. `090_contest_results.sql`, entries branch: join `contest_lines l ON l.id = e.contest_line_id AND l.contest_id = e.contest_id` (backed by `UNIQUE (id, contest_id, game_id)`), so the contest filter reaches the lines.
+3. `090_contest_results.sql`, model branch: drive from `contest_lines l` and `CROSS JOIN LATERAL (SELECT … FROM picks p WHERE p.contest_line_id = l.id AND p.market = 'spread' OFFSET 0)`. `OFFSET 0` stops Postgres flattening it, so picks are read by index per contest line, never as a full scan.
+4. `100_contest_record.sql`: the same lateral in the `who` model branch.
+5. Update the views' header comments on how one contest is read.
+6. AC-2: the existing view and API contest tests pass unedited.
+
+### Files
+
+- `python/db/views/090_contest_results.sql`: steps 2, 3 and 5.
+- `python/db/views/100_contest_record.sql`: steps 4 and 5.
+- `python/db/tests/test_contest_views.py`: step 1.
+
+### Test strategy
+
+- AC-1: the new parametrized test, plus the existing `db/tests/test_contest_views.py::test_one_contest_reads_without_a_full_scan` and `api/tests/test_api_contest.py::test_the_record_is_read_for_the_contest_alone`, which turn green on the polluted local DB.
+- AC-2: the existing `db/tests/test_contest_views.py` and `api/tests/test_api_contest.py` suites, unedited.
+
+### Risks
+
+- On a fresh CI database the inserted rows may not flip the planner's choice. To prove the test discriminates, run it against a freshly migrated and seeded throwaway schema inside the test DB. If 100 lines alone don't flip it there, also give those lines model picks (what e2e piles up), and say so.
+- The lateral makes the picks join a nested loop over the contest's lines (about 10–40 rows): cheap.
+
+### Revision 1 (owner-approved, 2026-12-01)
+
+On a freshly migrated and seeded schema (what CI has), the old views keep indexed reads with 100 and with 300 extra lines, with or without picks. They switch to an unconditioned `ix_picks_contest_line_id` scan at about 1000 extra lines, and at 2000 lines with picks. A 100-row test would pass on the old views in CI. The owner chose 2000 lines, each with a model pick, and AC-1's count was changed to match. The fresh-schema run also showed `api/tests/test_api_contest.py::test_the_record_is_read_for_the_contest_alone` failing on base code there: the API's version filter is pushed into `picks`, which is then read by `model_version_id` across every contest. The `OFFSET 0` lateral (step 3) stops that pushdown too.
+
+### Revision 2 (owner-approved, 2026-12-01)
+
+The 2000-row test was still not reliable proof. On the fresh schema it failed on the old views before autovacuum analyzed `picks` and `games`, and passed after. So whether it caught the bug in CI would depend on autovacuum timing. The test now also runs `SET LOCAL enable_nestloop = off`. That makes the planner use a merge or hash join wherever the view allows one, and with the old views that always reads `pk_contest_lines` (entries branch) or `picks` with no condition, even with no extra rows. The fixed views read every `contest_entries`/`contest_lines`/`picks` row by index with a condition, with nested loops on or off and with 0 or 2000 extra rows (probed on the fresh schema). The owner kept the 2000 lines with picks as the realistic shape, and AC-1 now says "sequential scans and nested loops priced out".
+
+### Follow-ups at plan time
+
+None.
 
 ## Review log
 
