@@ -15,7 +15,16 @@ import pytest
 from db.config import repo_root
 from engine import cli
 from engine.ingest import endpoints, games
-from engine.ingest.cfbd import BudgetExceededError, CallBudget, CfbdClient
+from engine.ingest.cfbd import (
+    ATTEMPTS,
+    MAX_WAIT,
+    MONTHLY_LIMIT,
+    TIMEOUT,
+    BudgetExceededError,
+    CallBudget,
+    CfbdClient,
+    CfbdUnavailable,
+)
 from engine.ingest.endpoints import ENDPOINTS, pull
 from engine.ingest.lake import LocalLake, encode_raw, raw_folder, raw_key
 from engine.sports.cfb.games import map_games
@@ -93,6 +102,137 @@ def test_the_ledger_sits_at_the_lake_root(tmp_path: Path) -> None:
     client, _ = fake_cfbd(lake)
     client.get("/calendar", {"year": 2025})
     assert json.loads((tmp_path / LEDGER).read_text(encoding="utf-8")) == {"2025-09": 1}
+
+
+# TASK-077: a timeout or a gateway error is retried, and every attempt is budgeted
+
+
+Outcome = httpx.Response | Exception
+
+
+def scripted(
+    lake: LocalLake, outcomes: list[Outcome]
+) -> tuple[CfbdClient, list[httpx.Request], list[float]]:
+    """A client whose requests get `outcomes` in order (the last one repeats), and the waits its
+    injected sleep was asked for: no test waits or opens a socket."""
+    requests: list[httpx.Request] = []
+    waits: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        outcome = outcomes[min(len(requests), len(outcomes) - 1)]
+        requests.append(request)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    http = httpx.Client(base_url="https://cfbd.test", transport=httpx.MockTransport(handler))
+    client = CfbdClient("key", CallBudget(lake), http, sleep=waits.append)
+    return client, requests, waits
+
+
+def ok(body: Any) -> httpx.Response:
+    return httpx.Response(200, json=body)
+
+
+def month_calls(lake: LocalLake) -> int:
+    return json.loads(lake.read_text(LEDGER) or "{}").get("2025-09", 0)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ReadTimeout("read timed out"),
+        httpx.ConnectTimeout("connect timed out"),
+        httpx.ConnectError("connection refused"),
+        httpx.RemoteProtocolError("server disconnected"),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+def test_a_transient_error_is_retried(tmp_path: Path, error: Exception) -> None:
+    lake = LocalLake(tmp_path)
+    client, requests, waits = scripted(lake, [error, ok([{"id": 1}])])
+
+    assert client.get("/lines", {"year": 2025}) == [{"id": 1}]
+
+    assert len(requests) == 2
+    assert month_calls(lake) == 2
+    assert len(waits) == 1
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_gateway_error_is_retried(tmp_path: Path, status: int) -> None:
+    lake = LocalLake(tmp_path)
+    client, requests, _ = scripted(lake, [httpx.Response(status), ok([{"id": 1}])])
+
+    assert client.get("/lines", {"year": 2025}) == [{"id": 1}]
+
+    assert len(requests) == 2
+    assert month_calls(lake) == 2
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 500])
+def test_any_other_status_is_not_retried(tmp_path: Path, status: int) -> None:
+    lake = LocalLake(tmp_path)
+    client, requests, waits = scripted(lake, [httpx.Response(status), ok([])])
+
+    with pytest.raises(httpx.HTTPStatusError):
+        client.get("/lines", {"year": 2025})
+
+    assert len(requests) == 1
+    assert month_calls(lake) == 1
+    assert waits == []
+
+
+def test_every_attempt_timing_out_gives_up_after_attempts(tmp_path: Path) -> None:
+    lake = LocalLake(tmp_path)
+    client, requests, waits = scripted(lake, [httpx.ReadTimeout("read timed out")])
+
+    with pytest.raises(CfbdUnavailable) as caught:
+        client.get("/lines", {"year": 2026, "week": 12})
+
+    assert len(requests) == ATTEMPTS
+    assert month_calls(lake) == ATTEMPTS
+    assert len(waits) == ATTEMPTS - 1
+    assert sum(waits) <= MAX_WAIT
+    assert 1 < ATTEMPTS <= 3
+    # The worst case for one call sits well inside the job workflows' 10 minutes (D-123).
+    assert ATTEMPTS * TIMEOUT + MAX_WAIT < 300
+    error = caught.value
+    assert (error.endpoint, error.params, error.attempts) == (
+        "/lines",
+        {"year": 2026, "week": 12},
+        ATTEMPTS,
+    )
+    assert str(error) == f"CFBD /lines year=2026 week=12: ReadTimeout after {ATTEMPTS} attempts"
+    assert isinstance(error.__cause__, httpx.ReadTimeout)
+
+
+def test_the_real_client_times_out_after_timeout_seconds(tmp_path: Path) -> None:
+    # The worst-case runtime in the test above is only as good as the timeout it multiplies.
+    client = CfbdClient("key", CallBudget(LocalLake(tmp_path)))
+    assert client.http.timeout == httpx.Timeout(TIMEOUT)
+
+
+def test_a_gateway_error_that_never_clears_names_its_status(tmp_path: Path) -> None:
+    lake = LocalLake(tmp_path)
+    client, requests, _ = scripted(lake, [httpx.Response(503)])
+
+    with pytest.raises(CfbdUnavailable, match=r"/calendar year=2025: HTTP 503 after 3 attempts"):
+        client.get("/calendar", {"year": 2025})
+
+    assert len(requests) == ATTEMPTS
+
+
+def test_the_budget_stops_a_retry_before_the_request(tmp_path: Path) -> None:
+    lake = LocalLake(tmp_path)
+    lake.write_text(LEDGER, json.dumps({"2025-09": MONTHLY_LIMIT - 1}))
+    client, requests, _ = scripted(lake, [httpx.ReadTimeout("read timed out"), ok([])])
+
+    with pytest.raises(BudgetExceededError):
+        client.get("/lines", {"year": 2025})
+
+    assert len(requests) == 1
+    assert month_calls(lake) == MONTHLY_LIMIT
 
 
 # AC-3: a completed week is never fetched again

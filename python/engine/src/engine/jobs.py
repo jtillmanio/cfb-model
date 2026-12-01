@@ -79,7 +79,7 @@ from engine.backtest import harness
 from engine.core.spec import ModelSpec
 from engine.ingest import endpoints, nflverse
 from engine.ingest.backfill import ONCE, RAW, season_types, sync_raw
-from engine.ingest.cfbd import MONTHLY_LIMIT, CallBudget, CfbdClient
+from engine.ingest.cfbd import MONTHLY_LIMIT, CallBudget, CfbdClient, CfbdUnavailable
 from engine.ingest.lake import Lake, LocalLake, decode_raw, fetched_at_of, latest_raw, raw_folder
 from engine.publish import models, picks
 from engine.publish.lines import cutoff
@@ -214,6 +214,8 @@ class Summary:
     nfl_error: str | None = None
     # Set when the run stopped before anything because production's schema is behind the code.
     schema_behind: SchemaBehind | None = None
+    # The CFBD call that kept timing out or failing, once the client gave up (TASK-077).
+    cfbd_error: str | None = None
 
     def _nfl(self) -> list[str]:
         if self.nfl_error is not None:
@@ -262,6 +264,10 @@ class Summary:
             year, weeks = self.next_calendar
             held = f"{weeks} weeks" if weeks else "no weeks yet (tried again a day after the pull)"
             out.append(f"- Next season's calendar: {year}, {held}")
+        if self.cfbd_error is not None:
+            # No table: the publish never ran, and a table of zeros reads as if it had.
+            failed = f"**CFBD call failed; nothing published:** {self.cfbd_error}"
+            return "\n".join([*out, "", failed, *self._nfl()])
         if self.report is not None and not self.report.ok:
             out += ["", "**Nothing published: a data-quality check failed.**", "", "```"]
             out += [self.report.render(), "```"]
@@ -458,8 +464,10 @@ def run(
 ) -> Summary:
     """Pull, stage, check and publish one job; see the module docstring. Raises `SchemaBehind`
     before anything else when `target` is live and production's schema is behind this code,
-    `JobFailed` before opening `url` when a check fails, with `summary` filled in so far, and
-    `NflverseFailed` once the rest is done when `lines` couldn't download nflverse's file."""
+    `CfbdUnavailable` when a CFBD call still fails after its retries (nothing staged or
+    published), `JobFailed` before opening `url` when a check fails, with `summary` filled in so
+    far, and `NflverseFailed` once the rest is done when `lines` couldn't download nflverse's
+    file."""
     now = clock.now()
     season = current_season(now)
     summary = summary or Summary(kind, season, target)
@@ -485,6 +493,9 @@ def run(
                 endpoints.pull(lake, name, season, week, season_type, client=client)
         games = (g for g, _ in _games(lake, season).values())
         summary.next_calendar = _pull_next_calendar(lake, season, games, now, client)
+    except CfbdUnavailable as e:
+        summary.cfbd_error = str(e)
+        raise
     finally:
         summary.month = clock.now().strftime("%Y-%m")
         summary.month_calls = budget.used()

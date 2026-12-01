@@ -515,6 +515,37 @@ def test_the_budget_exits_3_without_publishing(
     assert f"- CFBD calls in 2026-10: {MONTHLY_LIMIT}/{MONTHLY_LIMIT}" in text_
 
 
+def test_a_scoreboard_that_times_out_exits_1_with_the_call_named(
+    r2: LocalLake, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """TASK-077: the client's retries run out, so nothing is saved or written, the run exits 1
+    (not 3: the budget isn't spent) and the summary names the call."""
+    live(monkeypatch)
+    sent: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request.url.path)
+        raise httpx.ReadTimeout("The read operation timed out")
+
+    http = httpx.Client(base_url="https://cfbd.test", transport=httpx.MockTransport(handler))
+    client = CfbdClient("key", CallBudget(r2), http, sleep=lambda _wait: None)
+    monkeypatch.setattr(backfill, "client_for", lambda _lake: client)
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the scoreboard failed: the database is never opened")
+
+    monkeypatch.setattr(scores, "make_engine", refuse)
+
+    code, text_ = job(tmp_path)
+
+    assert code == 1
+    assert len(sent) == 3
+    assert r2.walk("raw/cfbd/scoreboard") == []
+    assert "CFBD call failed; nothing written:" in text_
+    assert "CFBD /scoreboard: ReadTimeout after 3 attempts" in text_
+    assert "- CFBD calls this run: 3" in text_
+
+
 def test_a_failed_nflverse_download_keeps_the_cfb_updates_and_exits_1(
     sunday: LocalLake, monkeypatch: pytest.MonkeyPatch, db_conn: Connection, tmp_path: Path
 ) -> None:

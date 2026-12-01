@@ -40,7 +40,7 @@ from sqlalchemy import Connection, text
 from db.session import make_engine
 from engine import clock
 from engine.ingest import endpoints, nflverse
-from engine.ingest.cfbd import MONTHLY_LIMIT, CallBudget, CfbdClient
+from engine.ingest.cfbd import MONTHLY_LIMIT, CallBudget, CfbdClient, CfbdUnavailable
 from engine.ingest.lake import Lake, decode_raw
 from engine.jobs import NflverseFailed, SchemaBehind, current_season, require_schema
 
@@ -205,10 +205,14 @@ class Summary:
     nfl_error: str | None = None
     # Set when the run stopped before anything because production's schema is behind the code.
     schema_behind: SchemaBehind | None = None
+    # The CFBD call that kept timing out or failing, once the client gave up (TASK-077).
+    cfbd_error: str | None = None
 
     def _cfb(self) -> list[str]:
         if self.sport == "nfl":
             return ["- CFB: not pulled (an NFL-only run)"]
+        if self.cfbd_error is not None:
+            return [f"- **CFBD call failed; nothing written:** {self.cfbd_error}"]
         if self.scoreboard is None:
             return ["- CFB: the scoreboard wasn't pulled"]
         live, final = self.cfb_updated.get("in_progress", 0), self.cfb_updated.get("final", 0)
@@ -269,8 +273,9 @@ def run(
 ) -> Summary:
     """See the module docstring. Raises `SchemaBehind` before anything else when `target` is
     live and production's schema is behind this code (TASK-076), `BudgetExceededError` before
-    anything is saved or written when the month's budget is spent, and `NflverseFailed` once the
-    CFB updates are committed when the nflverse download failed."""
+    anything is saved or written when the month's budget is spent, `CfbdUnavailable` (also before
+    anything is saved or written) when the scoreboard call still fails after its retries, and
+    `NflverseFailed` once the CFB updates are committed when the nflverse download failed."""
     now = clock.now()
     season = current_season(now)
     summary = summary or Summary(season, target, sport)
@@ -289,6 +294,9 @@ def run(
         before = budget.used()
         try:
             summary.scoreboard = endpoints.fetch(lake, "scoreboard", season, client=client)
+        except CfbdUnavailable as e:
+            summary.cfbd_error = str(e)
+            raise
         finally:
             summary.month = clock.now().strftime("%Y-%m")
             summary.month_calls = budget.used()
