@@ -47,6 +47,8 @@ export function ContestPicks({
   contestName,
   period,
   picks,
+  now,
+  minEdgePts,
   games,
   entries: saved,
 }: {
@@ -55,6 +57,10 @@ export function ContestPicks({
   period: number;
   /** `rules.picks_per_period` */
   picks: number;
+  /** The API's clock, `ContestPageOut.now` */
+  now: string;
+  /** The shown version's pick threshold, `ContestPageOut.min_edge_pts` */
+  minEdgePts: number | null;
   games: readonly ContestGame[];
   entries: readonly ContestEntry[];
 }) {
@@ -134,7 +140,7 @@ export function ContestPicks({
             Every game has kicked off. Picks are final and results follow each game.
           </p>
         ) : null}
-        <RankedSlate games={games} entries={entries} picks={picks} onTap={tap} />
+        <RankedSlate games={games} entries={entries} picks={picks} now={now} minEdgePts={minEdgePts} onTap={tap} />
       </div>
       <PickTray
         games={games}

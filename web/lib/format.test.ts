@@ -18,6 +18,7 @@ import {
   formatPrice,
   formatRankMove,
   formatRating,
+  formatTimeUntil,
   formatRecord,
   formatSpread,
   formatThreshold,
@@ -168,6 +169,26 @@ describe("lock countdown", () => {
   it("says Locked at or after kickoff", () => {
     expect(formatLockCountdown(kickoff, before(0))).toBe("Locked");
     expect(formatLockCountdown(kickoff, before(-5 * M))).toBe("Locked");
+  });
+});
+
+describe("time until (TASK-081)", () => {
+  const at = "2026-10-10T19:30:00Z";
+  const before = (ms: number) => new Date(Date.parse(at) - ms);
+  const D = 86_400_000;
+  const H = 3_600_000;
+  const M = 60_000;
+
+  it("prints the two largest units, floored, with no prefix", () => {
+    expect(formatTimeUntil(at, before(1 * D + 21 * H + 30 * M))).toBe("1d 21h");
+    expect(formatTimeUntil(at, before(3 * H + 20 * M + 40_000))).toBe("3h 20m");
+    expect(formatTimeUntil(at, before(12 * M + 30_000))).toBe("12m");
+    expect(formatTimeUntil(at, before(30_000))).toBe("<1m");
+  });
+
+  it("is empty at or after the time", () => {
+    expect(formatTimeUntil(at, before(0))).toBe("");
+    expect(formatTimeUntil(at, before(-5 * M))).toBe("");
   });
 });
 

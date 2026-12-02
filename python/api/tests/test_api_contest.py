@@ -210,6 +210,39 @@ def test_week_6_ranks_by_cover_against_the_contest_line(
     assert [g["next_best"] for g in body["games"]] == [False] * 4 + [True] + [False] * 5
 
 
+def test_the_page_carries_the_clock_threshold_and_market_tier(
+    client: TestClient,
+    make_token: MakeToken,
+    monkeypatch: pytest.MonkeyPatch,
+    db_conn: Connection,
+    contest_id: int,
+    games: dict[str, int],
+):
+    """TASK-081: the response carries the API's clock (the slate's countdown must not read the
+    browser's), the shown version's pick threshold, and each model row's tier: the shown
+    version's current market pick's tier, null where the game is not a pick."""
+    body = _get(client, make_token, monkeypatch, contest_id, query="?period=6")
+    assert body["now"] == "2026-10-09T02:00:00Z"  # Thu 10:00 PM ET, in UTC
+    assert body["min_edge_pts"] == 2.5  # the seeded v1.0 spec's picks.min_edge_pts
+
+    rows = _by_source(body, games)
+    expected: dict[str, str | None] = {}
+    for source in CFB:
+        picked = db_conn.execute(
+            text(
+                "SELECT c.tier FROM current_picks c"
+                f" WHERE c.game_id = :g AND c.model_version_id = ({SEEDED_V1})"
+                " AND c.line_source = 'market'"
+            ),
+            {"g": games[source]},
+        ).scalar_one_or_none()
+        expected[source] = picked
+        assert rows[source]["model"]["tier"] == picked, source
+    assert any(expected.values()) and None in expected.values()  # both kinds are exercised
+    for source in NFL:
+        assert rows[source]["model"] is None  # no model, so no tier
+
+
 def test_the_page_defaults_to_the_newest_week_with_lines(
     client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, contest_id: int
 ):
@@ -634,17 +667,35 @@ def test_the_record_is_read_for_the_contest_alone(db_conn: Connection, contest_i
 
 def test_the_slate_is_read_for_the_weeks_games_alone(db_conn: Connection, contest_id: int):
     plan = _plan(db_conn, contest_id, "games")
+    # The contest's lines by contest; the one other read is current_picks' join of each pick to its
+    # line, by the line's id.
     lines = _conds(m.scans(plan, "contest_lines"))
-    assert lines and all("contest_id" in c for c in lines), lines
+    assert lines and all("contest_id" in c or c.startswith("(id = ") for c in lines), lines
+    assert sum("contest_id" in c for c in lines) >= 2, lines
     predictions = _conds(m.scans(plan, "predictions"))
     assert predictions and all("game_id" in c for c in predictions), predictions
     ratings = _conds(m.scans(plan, "team_ratings"))
     assert ratings and all("week" in c for c in ratings), ratings
 
 
+def test_the_slates_picks_are_read_for_the_weeks_games_alone(db_conn: Connection, contest_id: int):
+    """The tier's read of `current_picks` filters by game below the view's window (TASK-081).
+    Nested loops are priced out (as D-185's test), so the plan holds on any table statistics: a
+    filter that doesn't reach the picks scan would show as a hash join over every pick. (The view's
+    own join of a pick to its line, by id, becomes a hash join here and is accepted: it is
+    current_picks', bounded by the picks read.)"""
+    db_conn.execute(text("SET LOCAL enable_nestloop = off"))
+    picks = _conds(m.scans(_plan(db_conn, contest_id, "games"), "picks"))
+    assert picks and all("game_id" in c for c in picks), picks
+
+
 def test_the_entries_are_read_for_the_contest_alone(db_conn: Connection, contest_id: int):
-    entries = _conds(m.scans(_plan(db_conn, contest_id, "entries"), "contest_entries"))
+    plan = _plan(db_conn, contest_id, "entries")
+    entries = _conds(m.scans(plan, "contest_entries"))
     assert entries and all("contest_id" in c for c in entries), entries
+    # The join to a line carries the contest too, so the contest filter reaches the lines (D-185).
+    lines = _conds(m.scans(plan, "contest_lines"))
+    assert lines and all("contest_id" in c for c in lines), lines
 
 
 @pytest.mark.parametrize(

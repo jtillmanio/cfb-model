@@ -374,6 +374,8 @@ describe("AC-4: a re-paste lists each moved line before Confirm", () => {
 });
 
 const PAGE: ContestPage = {
+  now: "2026-10-09T02:00:00Z",
+  min_edge_pts: 2.5,
   contest: { id: 414, name: "Paste journey (phone)", platform: "splash-e2e-phone", season: 2026, rules: RULES },
   period: null,
   periods: [],

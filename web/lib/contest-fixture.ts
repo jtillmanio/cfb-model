@@ -57,16 +57,18 @@ type Def = {
   edge?: number;
   margin?: number; // pred_margin: home − away
   neutral?: boolean;
+  /** The model's current market pick's tier; the API sends none where the game is not a pick. */
+  tier?: "A" | "B" | "C";
   implied?: number;
 };
 
 const DEFS: Def[] = [
   { id: 1, away: T.UNLV, home: T.BSU, kick: 2640, cA: 10, mA: 10, side: "away", cover: 52, edge: 0.9, margin: 9.1 },
-  { id: 2, away: T.PUR, home: T.OSU, kick: 3600, cA: 27, mA: 27.5, side: "home", cover: 60, edge: 4.2, margin: 31.2 },
-  { id: 3, away: T.MISS, home: T.LSU, kick: 3810, cA: 3, mA: 3.5, side: "away", cover: 61, edge: 4.4, margin: -1.4 },
-  { id: 4, away: T.ND, home: T.STAN, kick: 3810, cA: -17.5, mA: -17, side: "away", cover: 55, edge: 2.4, margin: -19.9 },
-  { id: 5, away: T.TEX, home: T.OU, kick: 4050, cA: -7, mA: -6.5, side: "home", cover: 64, edge: 5.7, margin: -1.3, neutral: true },
-  { id: 6, away: T.COLO, home: T.BYU, kick: 4230, cA: 5.5, mA: 6, side: "home", cover: 59, edge: 3.6, margin: 9.1 },
+  { id: 2, away: T.PUR, home: T.OSU, kick: 3600, cA: 27, mA: 27.5, side: "home", cover: 60, edge: 4.2, margin: 31.2, tier: "B" },
+  { id: 3, away: T.MISS, home: T.LSU, kick: 3810, cA: 3, mA: 3.5, side: "away", cover: 61, edge: 4.4, margin: -1.4, tier: "B" },
+  { id: 4, away: T.ND, home: T.STAN, kick: 3810, cA: -17.5, mA: -17, side: "away", cover: 55, edge: 2.4, margin: -19.9, tier: "C" },
+  { id: 5, away: T.TEX, home: T.OU, kick: 4050, cA: -7, mA: -6.5, side: "home", cover: 64, edge: 5.7, margin: -1.3, neutral: true, tier: "A" },
+  { id: 6, away: T.COLO, home: T.BYU, kick: 4230, cA: 5.5, mA: 6, side: "home", cover: 59, edge: 3.6, margin: 9.1, tier: "C" },
   { id: 7, away: T.BUF, home: T.NYJ, kick: 5100, cA: -3, mA: -4.5, side: "away", cover: 54 },
   { id: 8, away: T.HOU, home: T.JAX, kick: 5100, cA: -1, mA: -1.5, side: "away", cover: 51 },
   { id: 9, away: T.KC, home: T.BAL, kick: 5305, cA: 2.5, mA: 2.5, side: null, cover: 50 },
@@ -105,7 +107,7 @@ export function weekGames(now: Now = "thu", picksPerPeriod = 4): ContestGame[] {
       no_model: nfl,
       model: nfl
         ? null
-        : { side: d.side as "home" | "away", cover_prob: d.cover / 100, edge: (d.side === "home" ? 1 : -1) * (d.edge ?? 0), pred_margin: d.margin ?? 0 },
+        : { side: d.side as "home" | "away", cover_prob: d.cover / 100, edge: (d.side === "home" ? 1 : -1) * (d.edge ?? 0), pred_margin: d.margin ?? 0, tier: d.tier ?? null },
       market_gap: nfl
         ? { points: Math.abs(gap), side: gap === 0 ? null : gap > 0 ? "away" : "home", implied_prob: d.cover / 100 }
         : null,
@@ -155,6 +157,8 @@ const tally = (wins: number, losses: number, pending = 0) => ({ wins, losses, pu
 export function weekPage(now: Now = "thu"): ContestPage {
   const games = weekGames(now);
   return {
+    now: at(NOW[now]),
+    min_edge_pts: 2.5,
     contest: { id: 1, name: "Splash work league", platform: "splash", season: 2026, rules: RULES },
     counts: { differs: games.filter((g) => g.differs).length, entries: 2, games: games.length },
     entries: [

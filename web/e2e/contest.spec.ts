@@ -384,6 +384,38 @@ test.describe("journey 4: the default contest, read only", () => {
     await expect(sides.nth(1)).toContainText("0 pts");
   });
 
+  test("TASK-081 AC-2, AC-3: Texas vs Oklahoma locks in 1d 21h; a pick shows its tier, a thin edge reads 'under 2.5'", async ({
+    page,
+  }, testInfo) => {
+    await page.goto("/contest");
+    await expect(page.locator("[data-slot=contest-game]")).toHaveCount(10);
+    // The clock is the API's (Thu 10:00 PM ET), not the browser's: Sat 7:30 PM is 1d 21h30m away.
+    const texas = slateRow(page, "Oklahoma");
+    await expect(texas.locator("[data-slot=locks-in]")).toHaveText("1d 21h");
+    await expect(texas).toContainText("Sat 7:30 PM");
+    // The tier badge and the caption are drawn from 1440 (a phone card has neither).
+    if (testInfo.project.name === "desktop") {
+      await expect(texas.locator("[data-slot=tier]")).toHaveText("A");
+      await expect(slateRow(page, "Boise State").locator("[data-slot=under]")).toHaveText("under 2.5");
+      await expect(slateRow(page, "Boise State").locator("[data-slot=tier]")).toHaveCount(0);
+      // The edge pill and its tier badge fit their column: they never paint over the Model cell.
+      for (const row of await page.locator("[data-slot=contest-game]").filter({ has: page.locator("[data-slot=tier]") }).all()) {
+        const model = await row.locator("[data-slot=model-cell]").boundingBox();
+        const pill = await row.locator("[data-slot=badge]").boundingBox();
+        expect(pill!.x).toBeGreaterThanOrEqual(model!.x + model!.width);
+      }
+      // And no text in a row is cut off with an ellipsis (a team name squeezed by a wider column).
+      const clipped = await page.locator("[data-slot=contest-game]").evaluateAll((rows) =>
+        rows.flatMap((row) =>
+          [...row.querySelectorAll<HTMLElement>("*")]
+            .filter((el) => getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent),
+        ),
+      );
+      expect(clipped).toEqual([]);
+    }
+  });
+
   test("AC-5: the rules panel lists the contest's rules (desktop only)", async ({ page }, testInfo) => {
     await page.goto("/contest");
     const rules = page.getByRole("tab", { name: "Rules" });
@@ -429,6 +461,9 @@ test.describe("journey 4 at Fri 8:12 PM", () => {
     await expect(page.locator("[data-slot=locked-header]")).toBeVisible();
     // The open games still take picks.
     await expect(side(page, "Oklahoma", "OU +7")).toBeEnabled();
+    // UNLV kicked off at 8:00 PM: its Locks-in cell reads Locked, not a countdown.
+    await expect(unlv.locator("[data-slot=locks-in]")).toHaveText("Locked");
+    await expect(slateRow(page, "Oklahoma").locator("[data-slot=locks-in]")).toHaveText("23h 18m");
 
     // The API refuses a pick on it, and the refusal writes nothing.
     const headers = { Authorization: `Bearer ${await token()}` };

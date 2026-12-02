@@ -34,6 +34,8 @@ function renderPicks(games: ContestGame[] = weekGames("thu"), entries: ContestEn
       contestName="Splash work league"
       period={6}
       picks={4}
+      now={weekPage().now}
+      minEdgePts={2.5}
       games={games}
       entries={entries}
     />,

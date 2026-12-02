@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Lock, MoveUp } from "lucide-react";
+import { Check, Lock, MoveUp, Timer } from "lucide-react";
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Toggle } from "@/components/ui/toggle";
 import { TeamChip } from "@/components/team-chip";
+import { TierBadge } from "@/components/tier-badge";
 import {
   CONTEST_ZONE,
   type ContestEntry,
@@ -13,9 +14,12 @@ import {
   coverText,
   cutoffLabel,
   differsCount,
+  edgeClears,
   filterGames,
   impliedText,
   lineChip,
+  locksIn,
+  locksSoon,
   nextBestText,
   nflGapText,
   rankedSide,
@@ -29,6 +33,7 @@ import {
   formatKickoff,
   formatLineNumber,
   formatModelLine,
+  formatPoints,
   formatSpread,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -40,15 +45,20 @@ import { cn } from "@/lib/utils";
 // "add" picks; nothing here says "lock" for a control). One DOM serves every width: a card on a
 // phone, a table row from 768.
 //
-// Left out, on purpose: the board's "Locks in" countdown (the response carries no clock, so a
-// countdown would be wrong under the fixture clock; the kickoff time shows), the tier badge and
-// the "under 2.5" caption (the response carries neither the tier nor the pick threshold, D-055).
+// The "Locks in" countdown reads the response's `now`, never the browser's clock, so it holds under
+// the fixture clock and for a clock that is off (TASK-081). An edge that clears the response's
+// `min_edge_pts` draws the game's tier beside it; below it the row reads "under <threshold>"
+// (D-055, D-063). A phone card has neither the tier badge nor the caption (Contest Mobile).
 
 type Props = {
   games: readonly ContestGame[];
   entries: readonly ContestEntry[];
   /** `rules.picks_per_period` */
   picks: number;
+  /** The API's clock (`ContestPageOut.now`): what the countdowns count down from */
+  now: string;
+  /** The shown version's pick threshold (`ContestPageOut.min_edge_pts`); null with no rules */
+  minEdgePts: number | null;
   onTap: (game: ContestGame, side: Side) => void;
 };
 
@@ -59,13 +69,13 @@ const FILTERS: { value: SlateFilter; label: string }[] = [
   { value: "differs", label: "Line ≠ market" },
 ];
 
-// The table's columns from 1440 (below it a row is a card, which also fits beside the tray): #, matchup, contest · market, model, edge, cover, kickoff, pick.
+// The table's columns from 1440 (below it a row is a card, which also fits beside the tray): #, matchup, contest · market, model, edge (the pill and its tier badge), cover, locks in, pick.
 const TABLE =
-  "wide:grid-cols-[48px_minmax(0,1.9fr)_minmax(0,1.1fr)_minmax(0,.8fr)_minmax(0,.9fr)_minmax(0,.8fr)_80px_128px]";
+  "wide:grid-cols-[40px_minmax(0,1.72fr)_minmax(0,1fr)_minmax(0,.77fr)_minmax(0,1.26fr)_minmax(0,.75fr)_72px_128px]";
 
 const CHIP_TONE = { better: "border-pos text-pos", worse: "border-neg text-neg" } as const;
 
-export function RankedSlate({ games, entries, picks, onTap }: Props) {
+export function RankedSlate({ games, entries, picks, now, minEdgePts, onTap }: Props) {
   const [filter, setFilter] = useState<SlateFilter>("all");
   const layout = slateLayout(filterGames(games, filter));
   const whole = slateLayout(games);
@@ -76,7 +86,7 @@ export function RankedSlate({ games, entries, picks, onTap }: Props) {
     differs: differsCount(games),
   };
   const full = entries.length >= picks;
-  const rowProps = { entries, full, onTap };
+  const rowProps = { entries, full, now, minEdgePts, onTap };
 
   return (
     <section aria-label="Ranked slate" className="flex flex-col gap-3">
@@ -110,7 +120,7 @@ export function RankedSlate({ games, entries, picks, onTap }: Props) {
           <span className="text-center">Model</span>
           <span className="text-right">Edge</span>
           <span>Cover % ↓</span>
-          <span>Kickoff</span>
+          <span>Locks in</span>
           <span className="text-center">Pick</span>
         </div>
 
@@ -156,6 +166,8 @@ function GameRows({
   children?: React.ReactNode;
   entries: readonly ContestEntry[];
   full: boolean;
+  now: string;
+  minEdgePts: number | null;
   onTap: (game: ContestGame, side: Side) => void;
 }) {
   return (
@@ -189,11 +201,15 @@ function GameRow({
   game,
   entries,
   full,
+  now,
+  minEdgePts,
   onTap,
 }: {
   game: ContestGame;
   entries: readonly ContestEntry[];
   full: boolean;
+  now: string;
+  minEdgePts: number | null;
   onTap: (game: ContestGame, side: Side) => void;
 }) {
   const home = game.home.abbreviation ?? game.home.school;
@@ -207,6 +223,9 @@ function GameRow({
   const pct = game.model ? game.model.cover_prob : (game.market_gap?.implied_prob ?? 0);
   const closed = mine ? `Your pick · ${sideLabel(game, mine.side)}` : "Picks closed";
   const modelPick = game.top_n && !game.locked;
+  const clears = edgeClears(game, minEdgePts);
+  const below = game.model !== null && minEdgePts !== null && !clears;
+  const soon = !game.locked && locksSoon(game, now);
 
   return (
     <li
@@ -236,8 +255,19 @@ function GameRow({
             {game.sport_id.toUpperCase()}
           </span>
         </span>
-        <span className="text-label text-muted-foreground wide:col-start-7 wide:row-start-1">
-          {game.locked ? `Locked · ${kickoff}` : kickoff}
+        <span className="ml-auto flex flex-col items-end wide:col-start-7 wide:row-start-1 wide:ml-0 wide:items-start">
+          <span
+            data-slot="locks-in"
+            data-soon={soon ? "" : undefined}
+            className={cn(
+              "inline-flex items-center gap-1 text-label wide:text-body",
+              soon ? "font-semibold text-foreground" : game.locked ? "font-semibold" : "font-medium",
+            )}
+          >
+            {game.locked ? null : <Timer aria-hidden className="size-3 wide:hidden" />}
+            {locksIn(game, now)}
+          </span>
+          <span className="text-caption text-muted-foreground">{kickoff}</span>
         </span>
       </div>
 
@@ -298,7 +328,7 @@ function GameRow({
           ) : null}
         </div>
 
-        <div className="min-w-0 wide:col-start-4 wide:row-start-1 wide:text-center">
+        <div data-slot="model-cell" className="min-w-0 wide:col-start-4 wide:row-start-1 wide:text-center">
           <dt className="text-caption text-muted-foreground uppercase wide:hidden">Model</dt>
           <dd className={cn(nfl && "text-muted-foreground italic")}>
             {game.model ? formatModelLine(game.model.pred_margin, home, away) : "No model yet"}
@@ -307,11 +337,27 @@ function GameRow({
 
         <div className="min-w-0 wide:col-start-5 wide:row-start-1 wide:text-right">
           <dt className="text-caption text-muted-foreground uppercase wide:hidden">{nfl ? "Gap" : "Edge"}</dt>
-          <dd>
-            {game.model ? (
-              <Badge variant={game.locked ? "locked" : modelPick ? "edge" : "quiet"}>
-                {formatEdge(game.model.edge, home, away)}
-              </Badge>
+          <dd className="flex flex-col wide:items-end">
+            {game.model && below ? (
+              <>
+                <span data-slot="edge-low" className="text-label text-muted-foreground">
+                  {formatEdge(game.model.edge, home, away)}
+                </span>
+                <span data-slot="under" className="hidden text-caption text-muted-foreground wide:block">
+                  {`under ${formatPoints(minEdgePts)}`}
+                </span>
+              </>
+            ) : game.model ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Badge variant={game.locked ? "locked" : modelPick ? "edge" : "quiet"}>
+                  {formatEdge(game.model.edge, home, away)}
+                </Badge>
+                {clears && game.model.tier ? (
+                  <span data-slot="tier" className="hidden wide:inline-flex">
+                    <TierBadge tier={game.model.tier} />
+                  </span>
+                ) : null}
+              </span>
             ) : (
               <span className="text-label text-muted-foreground">{nflGapText(game)}</span>
             )}

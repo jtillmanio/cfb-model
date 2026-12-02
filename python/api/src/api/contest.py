@@ -113,6 +113,9 @@ class ContestModelOut(BaseModel):
     edge: float  # pred + contest spread, on the blended margin: > 0 likes home
     side: Side
     cover_prob: float  # P(side covers the contest line), as displayed (D-143)
+    # The shown version's current market pick's tier for the game (`current_picks`, by the API's
+    # clock), not one recomputed on the contest edge; None where the game is not a market pick.
+    tier: Literal["A", "B", "C"] | None = None
 
 
 class ContestMarketGapOut(BaseModel):
@@ -217,6 +220,8 @@ class ContestCountsOut(BaseModel):
 
 
 class ContestPageOut(BaseModel):
+    now: datetime  # the API's clock (UTC): the slate's countdown reads it, never the browser's
+    min_edge_pts: float | None  # the shown version's pick threshold; None with no rules
     contest: ContestOut
     period: int | None  # None: no lines yet
     periods: list[int]  # every contest week with lines by now, oldest first
@@ -323,6 +328,12 @@ MARKET_COLUMNS = (
 
 # The predictions: each game's newest from the shown version's succeeded runs finished by the
 # clock, made before its cutoff. A team's rank is entering its game's run's week.
+#
+# `market_picks` is each game's tier: the shown version's current market pick (`current_picks`,
+# as `/slate` shows it). `created_at` isn't one of the view's window columns, so
+# `created_at <= :now` is applied after the window: under a fixture time before a game's newest
+# pick, that pick hides itself and the pick it replaced, rather than forking current_picks' rule
+# (as slate.PICKS_SQL). With the real clock no pick is after it.
 GAMES_SQL = text(
     f"""{_PREFIX},
     {_LINES},
@@ -348,6 +359,14 @@ GAMES_SQL = text(
         WHERE r.model_version_id = (SELECT id FROM shown)
             AND r.season = (SELECT season FROM season)
             AND r.week = ANY(ARRAY(SELECT run_week FROM preds))
+    ),
+    market_picks AS (
+        SELECT c.game_id, c.tier
+        FROM current_picks c
+        WHERE c.model_version_id = (SELECT id FROM shown)
+            AND c.game_id = ANY(ARRAY(SELECT game_id FROM lines))
+            AND c.line_source = 'market'
+            AND c.created_at <= :now
     )
     SELECT
         g.id, g.sport_id, g.kickoff_at, g.game_date, g.status, g.neutral_site,
@@ -362,7 +381,7 @@ GAMES_SQL = text(
         mk.spread_home AS pulled_spread_home,
         gm.opening_spread_home, gm.closing_spread_home,
         p.prediction_id, (SELECT id FROM shown) AS model_version_id,
-        p.pred_margin, p.margin_sd, p.model_run_id
+        p.pred_margin, p.margin_sd, p.model_run_id, mp.tier AS pick_tier
     FROM lines l
     JOIN games g ON g.id = l.game_id
     JOIN teams ht ON ht.id = g.home_team_id
@@ -370,6 +389,7 @@ GAMES_SQL = text(
     LEFT JOIN team_seasons hs ON hs.team_id = g.home_team_id AND hs.season = g.season
     LEFT JOIN team_seasons aws ON aws.team_id = g.away_team_id AND aws.season = g.season
     LEFT JOIN preds p ON p.game_id = g.id
+    LEFT JOIN market_picks mp ON mp.game_id = g.id
     LEFT JOIN ranks hr ON hr.team_id = g.home_team_id
         AND hr.week = p.run_week AND hr.season_type = p.run_season_type
     LEFT JOIN ranks ar ON ar.team_id = g.away_team_id
@@ -403,7 +423,7 @@ ENTRIES_SQL = text(
     f"""{_PREFIX}
     SELECT e.id, e.game_id, e.side, e.contest_line_id, l.spread_home AS line, e.created_at
     FROM contest_entries e
-    JOIN contest_lines l ON l.id = e.contest_line_id
+    JOIN contest_lines l ON l.id = e.contest_line_id AND l.contest_id = e.contest_id
     WHERE e.contest_id = (SELECT id FROM mine)
         AND e.deleted_at IS NULL
         AND l.period = (SELECT period FROM page)
@@ -476,7 +496,9 @@ def _model(
     edge = blended_margin(pred, line, k) + line
     side: Side = "home" if edge >= 0 else "away"
     prob = displayed_prob(pred, line, side, rules, dist)
-    return ContestModelOut(pred_margin=pred, edge=edge, side=side, cover_prob=prob)
+    return ContestModelOut(
+        pred_margin=pred, edge=edge, side=side, cover_prob=prob, tier=row.pick_tier
+    )
 
 
 def _models(
@@ -579,6 +601,16 @@ def _pickable(row: Row[Any]) -> bool:
     return row.home_division == "fbs" and row.away_division == "fbs"
 
 
+def _min_edge_pts(rules_rows: Sequence[Row[Any]]) -> float | None:
+    """The shown version's pick threshold, resolved as `_models` resolves the version's rules (its
+    spec with the newest run's choices); None with no version, or rules that don't resolve."""
+    if not rules_rows:
+        return None
+    row = rules_rows[0]
+    rules = slate._rules(row.spec, row.fitted_params or {})
+    return None if rules is None else fixed(rules.min_edge_pts, "picks.min_edge_pts")
+
+
 def _gap(gap: MarketGap) -> ContestMarketGapOut:
     return ContestMarketGapOut(points=gap.points, side=gap.side, implied_prob=gap.prob)
 
@@ -678,6 +710,8 @@ def page_from(found: Mapping[str, list[Row[Any]]], now: datetime) -> ContestPage
         for e in found["entries"]
     ]
     return ContestPageOut(
+        now=now,
+        min_edge_pts=_min_edge_pts(found["rules"]),
         contest=ContestOut(
             id=c.id,
             name=c.name,
