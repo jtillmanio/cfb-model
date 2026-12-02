@@ -1,14 +1,14 @@
 ---
 id: TASK-081
 title: Serve the clock, tier and pick threshold on the contest page, and show them on the slate
-status: Ready
+status: In progress
 depends_on: [TASK-073]
 size: M
 model: sonnet
 autonomy: attended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 97972d9
 ---
 
 # TASK-081 — Serve the clock, tier and pick threshold on the contest page, and show them on the slate
@@ -58,9 +58,31 @@ Each item names an observable result and an expected value or state.
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- The contest page's ~1.4 s is the shell statement, not the contest's: on the test DB `shell` takes 1.35 s, all of it `model_record`'s read for the shown version's season (a nested loop over 205 graded picks, about 6.7 ms each), while `contest`, `games`, `rules`, `entries` and `record` take 7–50 ms each and a NullPool connect about 63 ms. Every screen's wave carries the shell statement, so every screen pays it → new Draft task and its stub in `docs/08-tasklist.md` (approved at plan)
+- Candidate decision: a contest row's tier is the shown version's current market pick's tier (`current_picks`, `line_source = 'market'`, made by the API's clock), not one recomputed on the contest edge, and it is drawn only when the contest edge clears the version's `min_edge_pts`; below it the row reads "under <min_edge_pts>" → `docs/decisions.md` (append) (approved at plan)
+- D-176's "Left out" list (countdown, tier badge, "under 2.5") is done here → covered by the candidate decision above, no edit to D-176 (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+_Approved 2026-12-02 at 97972d9._
+
+**Measured first (the open question).** On the test DB, at Thu 10:00 PM, warm: `shell` 1348 ms, `contest` 7–11, `games` 15–49, `rules` 7–11, `entries` 8–13, `record` 19–24; a NullPool connect + `SELECT 1` 63 ms. The `shell` plan spends 1.39 s in `model_record` (a nested loop over 205 pick rows). So the 1.4 s is neither the connections, the contest view plans nor the worker, and the new fields (one CTE in `games`) don't move it. The shell fix is a follow-up (every screen pays it).
+
+**Steps**
+
+1. API (`python/api/src/api/contest.py`): `ContestPageOut` gains `now` (the API's clock, UTC: `2026-10-09T02:00:00Z`) and `min_edge_pts` (the shown version's resolved `picks.min_edge_pts` from its newest run's rules, as `_models` resolves them; null with no rules). `ContestModelOut` gains `tier` (`"A" | "B" | "C" | None`). `GAMES_SQL` gets a `market_picks` CTE over `current_picks`: the shown version, the week's game ids (`ANY(ARRAY(SELECT game_id FROM lines))`), `line_source = 'market'`, `created_at <= :now` (`/slate`'s rule), LEFT JOINed by game. No new statement in the wave.
+2. `ENTRIES_SQL` joins `contest_lines l ON l.id = e.contest_line_id AND l.contest_id = e.contest_id` (TASK-080's follow-up, D-185).
+3. pytest (`python/api/tests/test_api_contest.py`): new `test_the_page_carries_the_clock_threshold_and_market_tier` (AC-1): `now` = `2026-10-09T02:00:00Z`, `min_edge_pts` = 2.5 (the seeded v1.0 spec), each CFB row's `model.tier` equal to a direct `current_picks` read for that game (TEX–OU A, MISS–LSU B, PUR–OSU B, COLO–BYU C, ND–STAN C, UNLV–BSU null). `test_the_slate_is_read_for_the_weeks_games_alone` adds `SET LOCAL enable_nestloop = off` (as D-185's test) and asserts the `picks` scans have a `game_id` index condition. The wave/budget test is unchanged (AC-4).
+4. Regenerate `web/lib/api-types.ts`; `web/lib/contest-fixture.ts` gains `now`, `min_edge_pts` and each CFB game's tier (from the fixture's market picks).
+5. `web/lib/format.ts`: `formatTimeUntil(at, now)` → `1d 21h` / `3h 20m` / `12m` / `<1m` (two largest units, floored); `formatLockCountdown` is rebuilt on it, its tests unchanged. `web/lib/contest.ts`: `locksIn(game, now)` (`Locked` at or after `locks_at`, else `formatTimeUntil(locks_at, now)`), `locksSoon(game, now)` (under 24 h) and `edgeClears(game, threshold)` (|edge| ≥ threshold; false with no threshold or no model).
+6. `web/app/contest/ranked-slate.tsx` (and `page.tsx`, which passes `now` and `min_edge_pts` down): the "Kickoff" column becomes "Locks in": the countdown or "Locked", the kickoff time under it, bold in the foreground under 24 h (a timer icon on the phone card). The Edge cell: clearing the threshold, the edge pill in the edge tone with a `TierBadge` when the game has a tier; below it, the edge as muted text with "under <min_edge_pts>" under it (formatted through `format.ts`). The phone card has no tier badge or caption (Contest Mobile). The file's "Left out" comment goes.
+7. Tests: `web/lib/contest.test.ts` (`locksIn`: "1d 21h" for Texas vs Oklahoma at Thu 10:00 PM, "Locked" for UNLV at Fri 8:12 PM; `edgeClears`), `web/lib/format.test.ts` (`formatTimeUntil`), `web/app/contest/ranked-slate.test.tsx` (AC-2 column text; AC-3: badge on rows clearing the threshold, "under 3" with `min_edge_pts` 3.0 so the number can't be a constant), `web/e2e/contest.spec.ts` (Thu: Texas vs Oklahoma reads "1d 21h"; Fri 8:12 PM: UNLV @ Boise State reads "Locked").
+
+**Files:** `python/api/src/api/contest.py`, `python/api/tests/test_api_contest.py`, `web/lib/api-types.ts` (generated), `web/lib/contest.ts`, `web/lib/contest.test.ts`, `web/app/contest/ranked-slate.tsx`, `web/app/contest/ranked-slate.test.tsx`, `web/e2e/contest.spec.ts`; not in "Files likely touched": `web/lib/format.ts` and `web/lib/format.test.ts` (the shared countdown format), `web/lib/contest-fixture.ts` (test data gains the new fields), `web/app/contest/page.tsx` (passes `now` and the threshold). Close-out: `docs/decisions.md`, a new Draft task file and `docs/08-tasklist.md`. No schema change.
+
+**Test strategy:** AC-1 → `test_api_contest.py::test_the_page_carries_the_clock_threshold_and_market_tier`. AC-2 → `contest.test.ts` (`locksIn`), `ranked-slate.test.tsx` (the column), `contest.spec.ts` (Thu "1d 21h", Fri "Locked"). AC-3 → `ranked-slate.test.tsx` (badge vs "under 3"). AC-4 → `test_the_page_runs_in_one_wave_within_budget`, unchanged.
+
+**Risks:** the tier is the market pick's, so COLO–BYU shows C where the board, which tiers the contest edge, shows B (AC-1 is the contract). Pricing out nested loops may change the `games` plan's shape; the EXPLAIN assertions may need retuning.
 
 ## Review log
 

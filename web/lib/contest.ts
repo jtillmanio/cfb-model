@@ -12,6 +12,7 @@ import {
   formatPoints,
   formatRecord,
   formatSpread,
+  formatTimeUntil,
   formatWinRate,
   signed,
 } from "./format";
@@ -556,6 +557,29 @@ export function nflGapText(game: ContestGame): string | null {
 /** `~54%`, the market-implied cover of an NFL row; null for a game with a model. */
 export function impliedText(game: ContestGame): string | null {
   return game.market_gap ? formatCoverPct(game.market_gap.implied_prob, { marketImplied: true }) : null;
+}
+
+/**
+ * The Locks-in cell: `1d 21h` until the game's cutoff by the API's clock (`now`, the response's,
+ * never the browser's), `Locked` at or after it.
+ */
+export function locksIn(game: ContestGame, now: string): string {
+  return formatTimeUntil(game.locks_at, new Date(now)) || "Locked";
+}
+
+/** A game that locks within a day: its countdown is drawn bold (Contest Desktop's `lockW`). */
+export function locksSoon(game: ContestGame, now: string): boolean {
+  const left = Date.parse(game.locks_at) - Date.parse(now);
+  return left > 0 && left < 24 * 3_600_000;
+}
+
+/**
+ * Whether the model's edge on the game clears the version's pick threshold (`min_edge_pts`, from
+ * the response): the row then draws its tier; below it, "under <threshold>" (D-055). False with no
+ * threshold or no model.
+ */
+export function edgeClears(game: ContestGame, threshold: number | null): boolean {
+  return game.model !== null && threshold !== null && Math.abs(game.model.edge) >= threshold;
 }
 
 export type LineChip = { text: string; tone: "better" | "worse" };

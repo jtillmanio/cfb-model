@@ -30,10 +30,13 @@ import {
   copyText,
   cutoffLabel,
   differsCount,
+  edgeClears,
   fillFromModel,
   filterGames,
   impliedText,
   lineChip,
+  locksIn,
+  locksSoon,
   nextBestText,
   nflGapText,
   rankedSide,
@@ -49,7 +52,7 @@ import {
   weekRows,
   weekSummary,
 } from "./contest";
-import { RULES as FIXTURE_RULES, weekGames, weekPage } from "./contest-fixture";
+import { at, NOW, RULES as FIXTURE_RULES, weekGames, weekPage } from "./contest-fixture";
 
 // The fixture's Week 6 paste (TASK-070, D-172): nine rows match, and "Hou Texans" @ "Jax" doesn't.
 
@@ -661,5 +664,49 @@ describe("AC-5: season, weeks and standing, as the response has them", () => {
       "Picks per week",
       "Up to 4",
     ]);
+  });
+});
+
+describe("TASK-081 AC-2: the Locks-in cell counts down from the response's clock", () => {
+  const find = (games: ContestGame[], id: number) => games.find((g) => g.id === id)!;
+
+  it("reads 1d 21h for Texas vs Oklahoma at Thu 10:00 PM and Locked for UNLV at Fri 8:12 PM", () => {
+    const thu = weekPage("thu");
+    expect(locksIn(find(thu.games, 5), thu.now)).toBe("1d 21h");
+    const fri = weekPage("fri");
+    expect(locksIn(find(fri.games, 1), fri.now)).toBe("Locked");
+    expect(locksIn(find(fri.games, 5), fri.now)).toBe("23h 18m");
+  });
+
+  it("counts from `now` it is given, not from the browser's clock", () => {
+    const game = find(weekPage("thu").games, 5);
+    expect(locksIn(game, at(NOW.thu + 60))).toBe("1d 20h");
+    expect(locksIn(game, at(NOW.thu))).toBe("1d 21h");
+  });
+
+  it("flags a game that locks within a day, and not a locked one", () => {
+    const sat = weekPage("sat");
+    expect(locksSoon(find(sat.games, 5), sat.now)).toBe(true); // 4050 − 3735 = 5h 15m
+    const thu = weekPage("thu");
+    expect(locksSoon(find(thu.games, 5), thu.now)).toBe(false); // 1d 21h
+    const fri = weekPage("fri");
+    expect(locksSoon(find(fri.games, 1), fri.now)).toBe(false); // locked
+  });
+});
+
+describe("TASK-081 AC-3: an edge clears the pick threshold at or above it", () => {
+  const game = (id: number) => weekGames("thu").find((g) => g.id === id)!;
+
+  it("clears at the threshold and above, either side's sign, and not below it", () => {
+    expect(edgeClears(game(5), 2.5)).toBe(true); // +5.7
+    expect(edgeClears(game(3), 2.5)).toBe(true); // −4.4 on the away side
+    expect(edgeClears(game(4), 2.5)).toBe(false); // 2.4
+    expect(edgeClears(game(4), 2.4)).toBe(true); // at the threshold
+    expect(edgeClears(game(1), 2.5)).toBe(false);
+  });
+
+  it("is false with no threshold or no model", () => {
+    expect(edgeClears(game(5), null)).toBe(false);
+    expect(edgeClears(game(7), 0)).toBe(false); // an NFL game has no model
   });
 });

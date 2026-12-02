@@ -208,18 +208,24 @@ export function formatClockTime(kickoffAt: string, zone: string): string {
   return `${get("hour")}:${get("minute")} ${get("dayPeriod")}`;
 }
 
-/** Time until the pick lock: the two largest units, floored. `Locked` at or after kickoff. */
-export function formatLockCountdown(kickoffAt: string, now: Date): string {
-  const remaining = Date.parse(kickoffAt) - now.getTime();
-  if (remaining <= 0) return "Locked";
+/** The time from `now` until `at`: the two largest units, floored (`1d 21h`, `3h 20m`, `12m`, `<1m`). Empty at or past `at`. */
+export function formatTimeUntil(at: string, now: Date): string {
+  const remaining = Date.parse(at) - now.getTime();
+  if (remaining <= 0) return "";
   const totalMinutes = Math.floor(remaining / 60_000);
-  if (totalMinutes < 1) return "Locks in <1m";
+  if (totalMinutes < 1) return "<1m";
   const days = Math.floor(totalMinutes / 1440);
   const hours = Math.floor((totalMinutes % 1440) / 60);
   const minutes = totalMinutes % 60;
-  if (days > 0) return `Locks in ${days}d ${hours}h`;
-  if (hours > 0) return `Locks in ${hours}h ${minutes}m`;
-  return `Locks in ${minutes}m`;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
+
+/** Time until the pick lock: `Locks in 1d 14h`. `Locked` at or after kickoff. */
+export function formatLockCountdown(kickoffAt: string, now: Date): string {
+  const until = formatTimeUntil(kickoffAt, now);
+  return until === "" ? "Locked" : `Locks in ${until}`;
 }
 
 /** Live score, away team first: `PUR 3 · OSU 24`. */

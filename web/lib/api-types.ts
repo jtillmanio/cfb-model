@@ -407,6 +407,8 @@ export interface components {
              * @enum {string}
              */
             side: "home" | "away";
+            /** Tier */
+            tier?: ("A" | "B" | "C") | null;
         };
         /** ContestOut */
         ContestOut: {
@@ -428,6 +430,13 @@ export interface components {
             entries: components["schemas"]["ContestEntryOut"][];
             /** Games */
             games: components["schemas"]["ContestGameOut"][];
+            /** Min Edge Pts */
+            min_edge_pts: number | null;
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
             /** Period */
             period: number | null;
             /** Periods */

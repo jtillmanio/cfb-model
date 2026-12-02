@@ -13,8 +13,13 @@ import { RankedSlate } from "./ranked-slate";
 
 afterEach(cleanup);
 
-function renderSlate(games: ContestGame[], entries: ContestEntry[] = [], onTap = vi.fn()) {
-  render(<RankedSlate games={games} entries={entries} picks={4} onTap={onTap} />);
+function renderSlate(
+  games: ContestGame[],
+  entries: ContestEntry[] = [],
+  onTap = vi.fn(),
+  clock: { now: string; minEdgePts: number | null } = { now: weekPage("thu").now, minEdgePts: 2.5 },
+) {
+  render(<RankedSlate games={games} entries={entries} picks={4} now={clock.now} minEdgePts={clock.minEdgePts} onTap={onTap} />);
   return onTap;
 }
 
@@ -57,8 +62,11 @@ describe("AC-1: the slate in the response's order, the cutoff and the next best"
   it("names the side the model likes in the Edge pill, whichever side that is", () => {
     renderSlate(weekGames("thu"));
     const pill = (id: number) => row(id).querySelector<HTMLElement>("[data-slot=badge]")?.textContent;
-    // The API's edge is signed (> 0 likes home): MISS and ND are away picks.
-    expect([5, 3, 2, 6, 4].map(pill)).toEqual(["+5.7 OU", "+4.4 MISS", "+4.2 OSU", "+3.6 BYU", "+2.4 ND"]);
+    // The API's edge is signed (> 0 likes home): MISS is an away pick. ND's +2.4 is under the
+    // pick threshold, so it reads as plain text, not a pill (TASK-081).
+    expect([5, 3, 2, 6].map(pill)).toEqual(["+5.7 OU", "+4.4 MISS", "+4.2 OSU", "+3.6 BYU"]);
+    expect(pill(4)).toBeUndefined();
+    expect(row(4).querySelector("[data-slot=edge-low]")?.textContent).toBe("+2.4 ND");
   });
 
   it("fills the rank badge for the model's picks and not for the rest", () => {
@@ -167,5 +175,76 @@ describe("AC-4: a game that has kicked off", () => {
     expect(rows()).toHaveLength(10);
     expect(document.querySelector("[data-slot=cutoff]")).toBeNull();
     for (const button of screen.getAllByRole("button", { name: /[+−]|PK/ })) expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("TASK-081 AC-2: the Locks-in column", () => {
+  const locks = (id: number) => row(id).querySelector<HTMLElement>("[data-slot=locks-in]")!;
+
+  it("reads 1d 21h for Texas vs Oklahoma at Thu 10:00 PM, with its kickoff under it", () => {
+    renderSlate(weekGames("thu"));
+    expect(locks(5).textContent).toBe("1d 21h");
+    expect(row(5).textContent).toContain("Sat 7:30 PM");
+    expect(screen.getAllByText("Locks in").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Kickoff")).toBeNull();
+  });
+
+  it("reads Locked for UNLV at Boise State at Fri 8:12 PM", () => {
+    const fri = weekPage("fri");
+    renderSlate(fri.games, [], vi.fn(), { now: fri.now, minEdgePts: 2.5 });
+    expect(locks(1).textContent).toBe("Locked");
+    expect(locks(1).dataset.soon).toBeUndefined();
+  });
+
+  it("counts from the response's clock, so the same games read differently at another `now`", () => {
+    const sat = weekPage("sat");
+    renderSlate(sat.games, [], vi.fn(), { now: sat.now, minEdgePts: 2.5 });
+    expect(locks(5).textContent).toBe("5h 15m");
+    expect(locks(5).dataset.soon).toBe("");
+    expect(locks(5).className).toContain("font-semibold");
+  });
+});
+
+describe("TASK-081 AC-3: the tier badge and 'under <threshold>'", () => {
+  const tier = (id: number) => row(id).querySelector<HTMLElement>("[data-slot=tier]")?.textContent ?? null;
+  const under = (id: number) => row(id).querySelector<HTMLElement>("[data-slot=under]")?.textContent ?? null;
+
+  it("shows the tier on a row whose edge clears the threshold, and no caption", () => {
+    renderSlate(weekGames("thu"));
+    expect([5, 3, 2, 6].map(tier)).toEqual(["A", "B", "B", "C"]);
+    expect([5, 3, 2, 6].map(under)).toEqual([null, null, null, null]);
+  });
+
+  it("reads 'under 2.5' on a row below the threshold, with its edge as plain text and no tier", () => {
+    renderSlate(weekGames("thu"));
+    // ND +2.4 has a market pick (tier C) but its contest edge is under the threshold.
+    expect(under(4)).toBe("under 2.5");
+    expect(tier(4)).toBeNull();
+    expect(row(4).querySelector("[data-slot=badge]")).toBeNull();
+    expect(row(4).querySelector("[data-slot=edge-low]")?.textContent).toBe("+2.4 ND");
+    expect(under(1)).toBe("under 2.5"); // UNLV +0.9
+  });
+
+  it("takes the number from the response, not a constant", () => {
+    renderSlate(weekGames("thu"), [], vi.fn(), { now: weekPage("thu").now, minEdgePts: 3 });
+    expect(under(4)).toBe("under 3"); // +2.4
+    expect(under(6)).toBeNull(); // +3.6 still clears
+    cleanup();
+    renderSlate(weekGames("thu"), [], vi.fn(), { now: weekPage("thu").now, minEdgePts: 4 });
+    expect(under(6)).toBe("under 4"); // +3.6 no longer clears
+    expect(under(3)).toBeNull(); // +4.4 does
+  });
+
+  it("draws no tier and no caption when the response has no threshold", () => {
+    renderSlate(weekGames("thu"), [], vi.fn(), { now: weekPage("thu").now, minEdgePts: null });
+    expect(document.querySelector("[data-slot=tier]")).toBeNull();
+    expect(document.querySelector("[data-slot=under]")).toBeNull();
+    expect(row(5).querySelector("[data-slot=badge]")).not.toBeNull();
+  });
+
+  it("draws neither on an NFL row (no model)", () => {
+    renderSlate(weekGames("thu"));
+    expect(tier(7)).toBeNull();
+    expect(under(7)).toBeNull();
   });
 });
