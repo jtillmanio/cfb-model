@@ -19,8 +19,12 @@
 --   clv:    the contest line against game_market's closing line, in points for the side picked
 --           (line − close for home, close − line for away, D-132), NULL until the close exists
 --           (D-171: the market's close, not the contest's last snapshot).
--- Each branch reads one contest's rows when filtered by contest_id: entries through
--- ix_contest_entries_contest_id_live, picks through the contest's lines (ix_picks_contest_line_id).
+-- Each branch reads one contest's rows when filtered by contest_id, whatever the tables' size
+-- (TASK-080): entries through ix_contest_entries_contest_id_live, and their lines joined on the
+-- entry's contest too, so the filter reaches contest_lines. The model's branch starts from the
+-- contest's lines and reads the picks on each through a lateral (OFFSET 0 keeps Postgres from
+-- flattening it into a join it could run as a full scan of ix_picks_contest_line_id, or into a
+-- read of every contest's picks by version).
 -- A contest whose rules lack picks_per_period has no model rows (there is no default to assume).
 CREATE OR REPLACE VIEW contest_results AS
 SELECT
@@ -74,7 +78,7 @@ FROM (
         coalesce(c.rules ->> 'push', 'zero') AS push_rule
     FROM contests c
     JOIN contest_entries e ON e.contest_id = c.id AND e.deleted_at IS NULL
-    JOIN contest_lines l ON l.id = e.contest_line_id
+    JOIN contest_lines l ON l.id = e.contest_line_id AND l.contest_id = e.contest_id
     WHERE c.deleted_at IS NULL
     UNION ALL
     SELECT
@@ -110,8 +114,12 @@ FROM (
                     PARTITION BY l.contest_id, p.model_version_id, l.period, p.game_id
                     ORDER BY p.created_at DESC, p.id DESC
                 ) AS newest
-            FROM picks p
-            JOIN contest_lines l ON l.id = p.contest_line_id
+            FROM contest_lines l
+            CROSS JOIN LATERAL (
+                SELECT * FROM picks pl
+                WHERE pl.contest_line_id = l.id AND pl.market = 'spread'
+                OFFSET 0
+            ) p
             JOIN games g ON g.id = p.game_id
             CROSS JOIN LATERAL (
                 SELECT min(coalesce(
@@ -121,7 +129,7 @@ FROM (
                 JOIN games wg ON wg.id = wl.game_id
                 WHERE wl.contest_id = l.contest_id AND wl.period = l.period
             ) first_kickoff
-            WHERE p.market = 'spread' AND p.created_at < first_kickoff.at
+            WHERE p.created_at < first_kickoff.at
         ) q
         WHERE q.newest = 1 AND q.side IS NOT NULL
     ) t ON t.contest_id = c.id AND t.model_rank <= (c.rules ->> 'picks_per_period')::int

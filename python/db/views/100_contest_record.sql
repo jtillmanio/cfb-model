@@ -9,6 +9,8 @@
 --   wins, losses, pushes, voids, pending: contest_results' rows by result.
 --   points: the sum of contest_results.points (the push rule applied there), 0 when none count.
 -- Grouped by a plain GROUP BY on contest_id, so a read filtered by contest is applied below it.
+-- The versions with picks in a contest are found from its lines, reading the picks on each line
+-- through a lateral Postgres can't flatten (OFFSET 0), as contest_results does (TASK-080).
 CREATE OR REPLACE VIEW contest_record AS
 SELECT
     k.contest_id,
@@ -35,8 +37,10 @@ FROM (
         FROM contests c
         UNION ALL
         SELECT DISTINCT l.contest_id, 'model', pk.model_version_id
-        FROM picks pk
-        JOIN contest_lines l ON l.id = pk.contest_line_id
+        FROM contest_lines l
+        CROSS JOIN LATERAL (
+            SELECT pl.model_version_id FROM picks pl WHERE pl.contest_line_id = l.id OFFSET 0
+        ) pk
     ) who ON who.contest_id = p.contest_id
 ) k
 CROSS JOIN (VALUES ('week'), ('to_date')) b (breakdown)

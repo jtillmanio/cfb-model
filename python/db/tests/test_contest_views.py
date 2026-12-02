@@ -553,6 +553,10 @@ def test_one_contest_reads_without_a_full_scan(db_conn: Connection, view: str):
     contest_id = db_conn.execute(text(SEEDED_CONTEST)).scalar_one()
     plan = m.explain(db_conn, f"SELECT * FROM {view} WHERE contest_id = :c", {"c": contest_id})
 
+    _assert_indexed_reads(plan, view)
+
+
+def _assert_indexed_reads(plan: dict[str, Any], view: str) -> None:
     for relation in ("contest_entries", "contest_lines", "picks", "contest_standings"):
         scans = m.scans(plan, relation)
         assert bool(scans) == (relation in READS[view]), (view, relation)
@@ -560,3 +564,42 @@ def test_one_contest_reads_without_a_full_scan(db_conn: Connection, view: str):
             assert node["Node Type"] != "Seq Scan", (view, relation)
             cond = node.get("Index Cond") or node.get("Recheck Cond") or ""
             assert cond, (view, relation, node["Node Type"])
+
+
+@pytest.mark.parametrize("view", ("contest_results", "contest_record"))
+def test_one_contest_reads_without_a_full_scan_among_other_contests(
+    db_conn: Connection, view: str
+):
+    """TASK-080 AC-1: with 2000 more contest_lines rows for another contest, each with the model's
+    pick on it (what e2e's confirms and pick-journey seeds pile up, and can't delete, D-038),
+    reading the seeded contest still reads contest_lines, its entries and the picks on its lines
+    only by index with a condition, whatever join the planner picks.
+
+    Joined on the line id alone, a merge or hash join reads every line or pick through an index
+    with no condition; the planner picks one once the tables outgrow the fixture, at a size that
+    depends on whether autovacuum has analyzed them yet. Pricing out nested loops as well as
+    sequential scans makes it pick one whenever the view allows it, so the check holds on any
+    database's statistics: the contest filter must reach contest_lines, and picks are read per
+    contest line (a lateral Postgres can't flatten), the only way left to read them."""
+    contest_id = db_conn.execute(text(SEEDED_CONTEST)).scalar_one()
+    other = _world(db_conn)
+    game_id = _game(db_conn)
+    db_conn.execute(
+        text(
+            "WITH l AS ("
+            " INSERT INTO contest_lines (contest_id, period, game_id, spread_home, captured_at,"
+            " source) SELECT :c, 1, :g, -3.5, :at - make_interval(mins => i), 'paste'"
+            " FROM generate_series(1, 2000) i RETURNING id, captured_at)"
+            " INSERT INTO picks (prediction_id, model_version_id, game_id, market, contest_line_id,"
+            " side, line, model_prob, edge_pts, expected_value, tier, stake_units, created_at)"
+            " SELECT :p, :v, :g, 'spread', l.id, 'home', -3.5, 0.6, 3.5, 0.145, 'B', 1.0,"
+            " l.captured_at FROM l"
+        ),
+        {"c": other.contest_id, "g": game_id, "at": CAPTURED, "v": other.version_id,
+         "p": m.prediction(db_conn, other.run_id, other.version_id, game_id)},
+    )  # fmt: skip
+    db_conn.execute(text("SET LOCAL enable_nestloop = off"))
+
+    plan = m.explain(db_conn, f"SELECT * FROM {view} WHERE contest_id = :c", {"c": contest_id})
+
+    _assert_indexed_reads(plan, view)
