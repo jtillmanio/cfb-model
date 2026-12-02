@@ -1,7 +1,7 @@
 ---
 id: TASK-081
 title: Serve the clock, tier and pick threshold on the contest page, and show them on the slate
-status: Review
+status: Done
 depends_on: [TASK-073]
 size: M
 model: sonnet
