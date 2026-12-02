@@ -71,7 +71,7 @@ const FILTERS: { value: SlateFilter; label: string }[] = [
 
 // The table's columns from 1440 (below it a row is a card, which also fits beside the tray): #, matchup, contest · market, model, edge (the pill and its tier badge), cover, locks in, pick.
 const TABLE =
-  "wide:grid-cols-[48px_minmax(0,1.45fr)_minmax(0,1.1fr)_minmax(0,.8fr)_minmax(0,1.35fr)_minmax(0,.8fr)_80px_128px]";
+  "wide:grid-cols-[40px_minmax(0,1.72fr)_minmax(0,1fr)_minmax(0,.77fr)_minmax(0,1.26fr)_minmax(0,.75fr)_72px_128px]";
 
 const CHIP_TONE = { better: "border-pos text-pos", worse: "border-neg text-neg" } as const;
 

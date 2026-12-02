@@ -404,6 +404,15 @@ test.describe("journey 4: the default contest, read only", () => {
         const pill = await row.locator("[data-slot=badge]").boundingBox();
         expect(pill!.x).toBeGreaterThanOrEqual(model!.x + model!.width);
       }
+      // And no text in a row is cut off with an ellipsis (a team name squeezed by a wider column).
+      const clipped = await page.locator("[data-slot=contest-game]").evaluateAll((rows) =>
+        rows.flatMap((row) =>
+          [...row.querySelectorAll<HTMLElement>("*")]
+            .filter((el) => getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent),
+        ),
+      );
+      expect(clipped).toEqual([]);
     }
   });
 
