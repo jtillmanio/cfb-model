@@ -670,7 +670,7 @@ def test_the_slate_is_read_for_the_weeks_games_alone(db_conn: Connection, contes
     # The contest's lines by contest; the one other read is current_picks' join of each pick to its
     # line, by the line's id.
     lines = _conds(m.scans(plan, "contest_lines"))
-    assert lines and all("contest_id" in c or "id =" in c for c in lines), lines
+    assert lines and all("contest_id" in c or c.startswith("(id = ") for c in lines), lines
     assert sum("contest_id" in c for c in lines) >= 2, lines
     predictions = _conds(m.scans(plan, "predictions"))
     assert predictions and all("game_id" in c for c in predictions), predictions
@@ -681,7 +681,9 @@ def test_the_slate_is_read_for_the_weeks_games_alone(db_conn: Connection, contes
 def test_the_slates_picks_are_read_for_the_weeks_games_alone(db_conn: Connection, contest_id: int):
     """The tier's read of `current_picks` filters by game below the view's window (TASK-081).
     Nested loops are priced out (as D-185's test), so the plan holds on any table statistics: a
-    filter that doesn't reach the picks scan would show as a hash join over every pick."""
+    filter that doesn't reach the picks scan would show as a hash join over every pick. (The view's
+    own join of a pick to its line, by id, becomes a hash join here and is accepted: it is
+    current_picks', bounded by the picks read.)"""
     db_conn.execute(text("SET LOCAL enable_nestloop = off"))
     picks = _conds(m.scans(_plan(db_conn, contest_id, "games"), "picks"))
     assert picks and all("game_id" in c for c in picks), picks

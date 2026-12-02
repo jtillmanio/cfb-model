@@ -398,6 +398,12 @@ test.describe("journey 4: the default contest, read only", () => {
       await expect(texas.locator("[data-slot=tier]")).toHaveText("A");
       await expect(slateRow(page, "Boise State").locator("[data-slot=under]")).toHaveText("under 2.5");
       await expect(slateRow(page, "Boise State").locator("[data-slot=tier]")).toHaveCount(0);
+      // The edge pill and its tier badge fit their column: they never paint over the Model cell.
+      for (const row of await page.locator("[data-slot=contest-game]").filter({ has: page.locator("[data-slot=tier]") }).all()) {
+        const model = await row.locator("[data-slot=model-cell]").boundingBox();
+        const pill = await row.locator("[data-slot=badge]").boundingBox();
+        expect(pill!.x).toBeGreaterThanOrEqual(model!.x + model!.width);
+      }
     }
   });
 

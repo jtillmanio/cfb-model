@@ -69,9 +69,9 @@ const FILTERS: { value: SlateFilter; label: string }[] = [
   { value: "differs", label: "Line ≠ market" },
 ];
 
-// The table's columns from 1440 (below it a row is a card, which also fits beside the tray): #, matchup, contest · market, model, edge, cover, kickoff, pick.
+// The table's columns from 1440 (below it a row is a card, which also fits beside the tray): #, matchup, contest · market, model, edge (the pill and its tier badge), cover, locks in, pick.
 const TABLE =
-  "wide:grid-cols-[48px_minmax(0,1.9fr)_minmax(0,1.1fr)_minmax(0,.8fr)_minmax(0,.9fr)_minmax(0,.8fr)_80px_128px]";
+  "wide:grid-cols-[48px_minmax(0,1.45fr)_minmax(0,1.1fr)_minmax(0,.8fr)_minmax(0,1.35fr)_minmax(0,.8fr)_80px_128px]";
 
 const CHIP_TONE = { better: "border-pos text-pos", worse: "border-neg text-neg" } as const;
 
@@ -328,7 +328,7 @@ function GameRow({
           ) : null}
         </div>
 
-        <div className="min-w-0 wide:col-start-4 wide:row-start-1 wide:text-center">
+        <div data-slot="model-cell" className="min-w-0 wide:col-start-4 wide:row-start-1 wide:text-center">
           <dt className="text-caption text-muted-foreground uppercase wide:hidden">Model</dt>
           <dd className={cn(nfl && "text-muted-foreground italic")}>
             {game.model ? formatModelLine(game.model.pred_margin, home, away) : "No model yet"}

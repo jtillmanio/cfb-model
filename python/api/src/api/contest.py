@@ -328,6 +328,12 @@ MARKET_COLUMNS = (
 
 # The predictions: each game's newest from the shown version's succeeded runs finished by the
 # clock, made before its cutoff. A team's rank is entering its game's run's week.
+#
+# `market_picks` is each game's tier: the shown version's current market pick (`current_picks`,
+# as `/slate` shows it). `created_at` isn't one of the view's window columns, so
+# `created_at <= :now` is applied after the window: under a fixture time before a game's newest
+# pick, that pick hides itself and the pick it replaced, rather than forking current_picks' rule
+# (as slate.PICKS_SQL). With the real clock no pick is after it.
 GAMES_SQL = text(
     f"""{_PREFIX},
     {_LINES},
