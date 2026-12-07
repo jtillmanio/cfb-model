@@ -721,13 +721,36 @@ export type LiveRow = {
 };
 
 /**
+ * Whether the model would pick the game: fewer than `picks` games with a model rank above it, by
+ * D-174's order (cover probability, then edge size). Only games with a model count: an NFL row's
+ * `rank` is on its market-implied %, so `rank <= picks` would miss a model pick behind one. A
+ * locked game's `top_n` is always false (it left the open ranking, D-095), so this is the page's
+ * ranking now, which can differ from the top N `contest_results` fixed at the week's first
+ * kickoff (D-171).
+ */
+function modelWouldPick(game: ContestGame, games: readonly ContestGame[], picks: number): boolean {
+  if (game.model === null) return false;
+  const { cover_prob: prob, edge } = game.model;
+  const above = games.filter((g) => {
+    if (g.id === game.id || g.model === null) return false;
+    return g.model.cover_prob > prob || (g.model.cover_prob === prob && Math.abs(g.model.edge) > Math.abs(edge));
+  });
+  return above.length < picks;
+}
+
+/**
  * A locked game in progress as the Contest slate draws it (Contest Mobile): the clock and score,
  * and where the pick on it stands against the contest line. The pick is your entry, else the
- * model's side when the game ranked in its top N before kickoff (a locked game's `rank` is where
- * it stood then; `top_n` is only for the open games, D-174). A pick that's behind is `Behind by
- * N`, never lost (F-32 AC-2). Null for any other game, or one with no period (D-178).
+ * model's side when it would pick the game (`modelWouldPick`, over the week's `games`). A pick
+ * that's behind is `Behind by N`, never lost (F-32 AC-2). Null for any other game, or one with no
+ * period (D-178).
  */
-export function liveRow(game: ContestGame, entries: readonly ContestEntry[], picks: number): LiveRow | null {
+export function liveRow(
+  game: ContestGame,
+  entries: readonly ContestEntry[],
+  picks: number,
+  games: readonly ContestGame[],
+): LiveRow | null {
   if (!game.locked || game.status !== "in_progress" || game.period === null) return null;
   const clock = formatLiveClock(game.period, game.clock);
   if (clock === null) return null;
@@ -737,7 +760,7 @@ export function liveRow(game: ContestGame, entries: readonly ContestEntry[], pic
   const entry = entries.find((e) => e.game_id === game.id);
   const bet = entry
     ? { side: entry.side, line: entry.line }
-    : game.model !== null && game.rank <= picks
+    : game.model !== null && modelWouldPick(game, games, picks)
       ? { side: game.model.side, line: game.contest_spread_home }
       : null;
   let stand: LiveRow["stand"] = null;

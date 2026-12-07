@@ -87,7 +87,7 @@ export function RankedSlate({ games, entries, picks, now, minEdgePts, onTap }: P
     differs: differsCount(games),
   };
   const full = entries.length >= picks;
-  const rowProps = { entries, picks, full, now, minEdgePts, onTap };
+  const rowProps = { games, entries, picks, full, now, minEdgePts, onTap };
 
   return (
     <section aria-label="Ranked slate" className="flex flex-col gap-3">
@@ -165,6 +165,7 @@ function GameRows({
 }: {
   game: ContestGame;
   children?: React.ReactNode;
+  games: readonly ContestGame[];
   entries: readonly ContestEntry[];
   picks: number;
   full: boolean;
@@ -201,6 +202,7 @@ function CutoffRow({ label, next }: { label: string; next: ContestGame }) {
 
 function GameRow({
   game,
+  games,
   entries,
   picks,
   full,
@@ -209,6 +211,7 @@ function GameRow({
   onTap,
 }: {
   game: ContestGame;
+  games: readonly ContestGame[];
   entries: readonly ContestEntry[];
   picks: number;
   full: boolean;
@@ -230,7 +233,7 @@ function GameRow({
   const clears = edgeClears(game, minEdgePts);
   const below = game.model !== null && minEdgePts !== null && !clears;
   const soon = !game.locked && locksSoon(game, now);
-  const live = liveRow(game, entries, picks);
+  const live = liveRow(game, entries, picks, games);
 
   return (
     <li
