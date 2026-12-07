@@ -1,7 +1,7 @@
 ---
 id: TASK-084
 title: Publish a version's backtest summary to model_runs
-status: Review
+status: Done
 depends_on: []
 size: M
 model: opus
