@@ -23,8 +23,9 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 
+from db.session import make_engine
 from engine.backtest import harness
 from engine.backtest import metrics as m
 from engine.core.backtest_summary import (
@@ -73,6 +74,13 @@ class Published:
     run_id: int
     created: bool  # False: the version already had this summary, and nothing was written
     summary: BacktestSummary
+
+
+def open_engine(url: str) -> Engine:
+    """The target's engine at READ COMMITTED, pinned rather than left to the server's default:
+    the lookup after the advisory lock must see a row another publish committed while this one
+    waited, which a REPEATABLE READ snapshot (taken at the version lookup) wouldn't (D-148)."""
+    return make_engine(url).execution_options(isolation_level="READ COMMITTED")
 
 
 def score(lake: Lake, folder: str) -> ScoredRun:
@@ -206,8 +214,15 @@ def publish(
         _check(holdout, holdout=True, spec_hash=spec_hash, name=name, version=version)
     summary = summarize(validation, holdout)
 
-    # Two publishes of one version wait for each other, so neither misses the other's row.
-    conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": version_id})
+    # Two publishes of one version wait for each other, so neither misses the other's row. The
+    # two-key form, namespaced as engine.publish.picks' lock is, so no other id shares the key.
+    conn.execute(
+        text(
+            "SELECT pg_advisory_xact_lock(hashtext('engine.publish.backtest'),"
+            " CAST(:v AS integer))"
+        ),
+        {"v": version_id},
+    )
     found = conn.execute(
         text(
             "SELECT id FROM model_runs WHERE model_version_id = :v AND run_type = 'backtest'"

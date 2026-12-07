@@ -658,7 +658,6 @@ def _contest_add(args: argparse.Namespace) -> None:
 def _publish_backtest(args: argparse.Namespace) -> None:
     """Publish a version's backtest summary to the target, or say it's there; exit 2 on a
     refusal (nothing written)."""
-    from db.session import make_engine
     from engine import clock
     from engine.ingest.lake import open_lake
     from engine.publish import backtest
@@ -676,7 +675,7 @@ def _publish_backtest(args: argparse.Namespace) -> None:
         lake = open_lake()
         validation = backtest.score(lake, args.run)
         holdout = None if args.holdout_run is None else backtest.score(lake, args.holdout_run)
-        with make_engine(url).begin() as conn:
+        with backtest.open_engine(url).begin() as conn:
             published = backtest.publish(
                 conn, validation, holdout, name=args.name, version=args.version, now=clock.now()
             )

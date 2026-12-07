@@ -8,6 +8,8 @@ harness's own rows, not from the lake folder the publish reads. The publish goes
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -245,6 +247,17 @@ def test_adding_a_holdout_run_to_a_published_validation_run_is_a_new_summary(
     assert len(_backtest_rows(db_conn, version_id)) == 2
 
 
+def test_the_command_s_engine_is_pinned_to_read_committed(test_db_url: str) -> None:
+    """AC-3's second publish sees the first only under READ COMMITTED: the lookup that follows the
+    advisory lock reads the other writer's committed row (as the weekly job, D-148)."""
+    engine_ = publish.open_engine(test_db_url)
+
+    assert engine_.get_execution_options()["isolation_level"] == "READ COMMITTED"
+    with engine_.connect() as conn:
+        level = conn.execute(text("SHOW transaction_isolation")).scalar_one()
+    assert level == "read committed"
+
+
 def test_a_run_of_another_spec_is_refused_with_both_hashes(
     lake: LocalLake, run_rows: harness.BacktestRun, db_conn: Connection
 ) -> None:
@@ -296,6 +309,42 @@ def test_the_command_refuses_a_folder_the_lake_doesn_t_hold(
 
     assert code == 2
     assert "backtests/nope/run.json isn't in the lake" in capsys.readouterr().err
+
+
+def test_the_command_publishes_then_says_it_s_already_published(
+    lake: LocalLake,
+    run_rows: harness.BacktestRun,
+    db_conn: Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """AC-3 through the CLI: each run's transaction is a savepoint on the rolled-back test
+    connection, so the command's own wiring (score, then one transaction) is what runs."""
+
+    class _Engine:
+        @contextmanager
+        def begin(self) -> Iterator[Connection]:
+            with db_conn.begin_nested():
+                yield db_conn
+
+    monkeypatch.setattr(publish, "open_engine", lambda url: _Engine())
+    folder = _write(lake, run_rows, holdout=False)
+    held = _write(lake, run_rows, holdout=True)
+    version_id = _version(db_conn)
+    argv = (
+        "publish-backtest", "--run", folder, "--holdout-run", held, "--name", NAME,
+        "--version", VERSION, "--target", "test",
+    )  # fmt: skip
+
+    assert engine(*argv) == 0
+    first = capsys.readouterr().out
+    assert engine(*argv) == 0
+    second = capsys.readouterr().out
+
+    (row,) = _backtest_rows(db_conn, version_id)
+    assert first.startswith(f"Published {folder} and {held} as run {row.id} of {NAME} {VERSION}")
+    assert "calibration " in first and "holdout " in first
+    assert f"already published on test (run {row.id}): nothing written." in second
 
 
 def test_env_file_is_only_for_the_live_target(
