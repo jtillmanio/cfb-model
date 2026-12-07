@@ -655,6 +655,36 @@ def _contest_add(args: argparse.Namespace) -> None:
         )
 
 
+def _publish_backtest(args: argparse.Namespace) -> None:
+    """Publish a version's backtest summary to the target, or say it's there; exit 2 on a
+    refusal (nothing written)."""
+    from db.session import make_engine
+    from engine import clock
+    from engine.ingest.lake import open_lake
+    from engine.publish import backtest
+
+    try:
+        if args.target == "live":
+            url = live_url(args.env_file)
+        else:
+            refuse_if_live(f"publish a backtest to {args.target}")
+            url = direct_url(cast(MigrationTarget, args.target))
+    except (UnsafeDatabaseError, RuntimeError) as e:
+        _refuse(str(e))  # RuntimeError: the URL isn't set
+    try:
+        # The lake is read and scored before a connection opens, as `engine rate` fits first.
+        lake = open_lake()
+        validation = backtest.score(lake, args.run)
+        holdout = None if args.holdout_run is None else backtest.score(lake, args.holdout_run)
+        with make_engine(url).begin() as conn:
+            published = backtest.publish(
+                conn, validation, holdout, name=args.name, version=args.version, now=clock.now()
+            )
+    except backtest.PublishRefused as e:
+        _refuse(str(e))
+    print(backtest.message(published, args.name, args.version, args.target))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="engine")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -955,6 +985,29 @@ def main(argv: list[str] | None = None) -> None:
         "--env-file", type=Path, help="Only with --target live: the file holding production's URL"
     )
 
+    pub_bt = commands.add_parser(
+        "publish-backtest",
+        help="Publish a version's backtest summary to model_runs (TASK-084)",
+        description="Scores a backtest run in the lake (backtests/<run>/, as engine backtest "
+        "wrote it) and, with --holdout-run, the same spec's holdout run, as the report does, and "
+        "inserts one model_runs row for the version: run_type backtest, metrics its summary "
+        "(docs/03-data-model.md). Run again with the same runs, it writes nothing and says so. "
+        "Refuses a version that doesn't exist or whose spec isn't the runs'. test and dev refuse "
+        "under LIVE=true; live is production, reached only through --env-file or "
+        "PRODUCTION_DATABASE_URL_UNPOOLED (D-015), and only the owner runs it. Exit 2 on a "
+        "refusal.",
+    )
+    pub_bt.add_argument(
+        "--run", required=True, help="The validation run's lake folder, e.g. backtests/<run>"
+    )
+    pub_bt.add_argument("--holdout-run", help="The same spec's holdout run's lake folder")
+    pub_bt.add_argument("--name", required=True, help="The model version's name")
+    pub_bt.add_argument("--version", required=True, help="The model version, e.g. v1.1")
+    pub_bt.add_argument("--target", required=True, choices=["dev", "test", "live"])
+    pub_bt.add_argument(
+        "--env-file", type=Path, help="Only with --target live: the file holding production's URL"
+    )
+
     if (argv if argv is not None else sys.argv[1:])[:1] == ["fallback"]:
         from engine import fallback
 
@@ -1052,6 +1105,11 @@ def main(argv: list[str] | None = None) -> None:
             contest_add.error("--env-file is only for --target live")
         load_env()  # before the LIVE check, so a LIVE in .env.local counts
         _contest_add(args)
+    elif args.command == "publish-backtest":
+        if args.env_file is not None and args.target != "live":
+            pub_bt.error("--env-file is only for --target live")
+        load_env()  # before the LIVE check, so a LIVE in .env.local counts
+        _publish_backtest(args)
     elif args.command == "seed":
         load_env()
         from engine.fixture import paste_journey, pick_journey, seed_fixture

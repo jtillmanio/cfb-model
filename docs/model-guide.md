@@ -429,10 +429,12 @@ Postgres, written by `engine rate` (`publish/models.py`):
 | Table | One row per | Notes |
 |---|---|---|
 | `model_versions` | named model (e.g. efficiency v1.0) | `status`: `candidate` or `production`; spec + hash |
-| `model_runs` | one fit entering one week | `season_type` + `week` (postseason week 1 is the bowls), `fitted_params` (all learned weights), status, error |
+| `model_runs` | one fit entering one week, or one published backtest | `season_type` + `week` (postseason week 1 is the bowls), `fitted_params` (all learned weights), status, error; a `backtest` run's `metrics` is its summary (below) |
 | `team_ratings` | team × run | `rating`, `off_rating`, `def_rating`, `components` (per-stat points), and the run's `season_type` and `week` |
 | `predictions` | game × run | margin, σ, win probability, drivers |
 | `picks` | each pick or pass | locked to a `line_snapshots` row; edge, displayed probability, tier, stake |
+
+**A backtest reaches the app** through `engine publish-backtest --run backtests/<run> [--holdout-run backtests/<run>] --name <name> --version <version> --target <db>` (TASK-084, D-189). It scores the lake run(s) with the same `metrics.compute` the report uses and inserts one `backtest` run whose `metrics` hold the records, accuracy, pick buckets, calibration bins and each gate's status (`docs/03-data-model.md` › Models & outputs). The app's "uncalibrated" label reads that summary's calibration gate, so it's the shown version's own backtest that decides it. The run's spec must be the version's: v1.1 (`postseason: rounds`, D-165) is published from its own 2016–2023 validation run, with no holdout. The owner publishes to production (Owner checklist); Claude never reaches it.
 
 **Insert-only** (hard rule 2): database triggers reject UPDATE and DELETE. A re-run inserts new rows tied to a new `model_run`, so history is never rewritten and you can always see what the model said at the time.
 

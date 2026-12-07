@@ -1,14 +1,14 @@
 ---
 id: TASK-084
 title: Publish a version's backtest summary to model_runs
-status: Ready
+status: In progress
 depends_on: []
 size: M
 model: opus
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 2807e99
 ---
 
 # TASK-084 — Publish a version's backtest summary to model_runs
@@ -66,9 +66,32 @@ A version's backtest results (validation and holdout records, accuracy against t
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- TASK-085 and TASK-088 read the summary: `engine.core.BacktestSummary`, the gate keyed `calibration`, from the version's newest succeeded `backtest` run (approved at plan) → to place: a note in each task's Context.
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved 2026-12-07. **Open questions, settled at the plan gate:** (1) v1.1 gets its **own validation run** (`engine backtest --spec engine/specs/efficiency-v1.1.json --seasons 2016-2023`), published with holdout null; AC-3's spec-hash refusal stands as written. (2) It reaches production through an **Owner checklist** item: the owner runs `engine publish-backtest … --target live --env-file .env.live` from the local lake, as TASK-075's `contest add`.
+
+**`metrics` shape (summary version 1; percentages are fractions 0–1):** `summary_version`, `backtest_id` (the validation run's lake folder), `spec_hash`, `model`; `validation` and `holdout` (null without a holdout run), each the run folder, seasons, games, picks (W+L+P), wins, losses, pushes, win %, ROI, MAE, closing MAE; `accuracy`, `pick_buckets` (label, picks, W-L-P, win %) and `calibration` (low, high, count, predicted, hit rate), the validation run's; `gates`, each a stable `key` (`mae`, `ats`, `edge_trend`, `consistency`, `calibration`, `holdout`), name, status and detail, the validation run's five then the holdout run's Holdout gate.
+
+**Steps**
+1. `engine/core/backtest_summary.py`: the pydantic models (`BacktestSummary`, `RunRecord`, `PickBucket`, `CalibrationBin`, `GateStatus`), exported from `engine/core/__init__.py`.
+2. `engine/publish/backtest.py`: read a lake folder's `run.json` and `predictions.parquet`, `metrics.compute` it, build the summary (`summarize(validation, holdout, …)`), and insert one `model_runs` row (`backtest`, `succeeded`, `as_of`/season/week NULL). Refuse: version missing; either run's `spec_hash` ≠ the version's stored spec's (both named); `--run` a holdout run or `--holdout-run` not one. The same version with the same validation and holdout folders already published → nothing written, "already published". `pg_advisory_xact_lock` on the version id.
+3. `engine/cli.py`: `engine publish-backtest --run <folder> [--holdout-run <folder>] --name --version --target {dev,test,live} [--env-file]`, the live and env-file handling copied from `contest add`.
+4. `python/db/seeds/fixture/models.json`: v1.0's and v1.1's backtest metrics on the shape. v1.0 keeps § 7: validation 638-541-5 (54.1%, ROI +3.3%, 1,184 picks), holdout 140-123-0 (53.2%, ROI +1.6%, 263), MAE 12.9 vs 12.6, buckets 512/431/176/65, the six calibration rows with the 62.5% bin ≥ 100 games so the gate reads `fail`. v1.1: 54.4%, MAE 12.8, holdout null.
+5. `engine/fixture.py`: validate every backtest's metrics with the model on seed, and raise `FixtureDrift` when a stored backtest row's metrics differ from the file (as for a version's spec).
+6. Docs: `03-data-model.md` › Models & outputs (the shape), `model-guide.md` § 9 (backtest rows in `model_runs`, how they're published), a new D-###, `owner-checklist.md` (run v1.1's validation, then publish it to live), `docs/COMMANDS.md` if it lists engine commands.
+
+**Files:** the eight code/fixture files above (`core/backtest_summary.py`, `core/__init__.py`, `publish/backtest.py`, `cli.py`, `models.json`, `fixture.py`, `engine/tests/test_backtest_summary.py`, `db/tests/test_model_schema.py`) and the docs (`03-data-model.md`, `model-guide.md`, `decisions.md`, `owner-checklist.md`, maybe `COMMANDS.md`). `publish/backtest.py` is new where the task suggested `publish/models.py`: the builder and insert are their own concern.
+
+**Test strategy**
+- AC-1: `engine/tests/test_backtest_summary.py` — on the two-season lake fixture, publish a run (and a run plus a holdout run) to the test DB; one row with run_type/status/as_of as stated, and every field equal to `metrics.compute` on the same rows.
+- AC-2: the same file validates the stored row with `BacktestSummary`; `api/tests/test_bundle.py` passes.
+- AC-3: the same file — a second publish writes nothing and says so; a version with another spec is refused with both hashes named.
+- AC-4: `db/tests/test_model_schema.py` — rewrite `test_v1_0s_backtest_carries_its_metrics_and_weights` to validate the row and assert § 7's numbers and calibration `fail`; the full pytest suite on the reseeded fixture.
+- AC-5: the doc edits, reviewed by spec-reviewer; the Owner checklist item with the exact commands.
+
+**Risks:** a local test DB seeded before this needs one rebuild (`FixtureDrift` says so); CI's is fresh. The summary is a stored snapshot of a lake run (like `fitted_params`), not a derived value of Postgres rows, so hard rule 1 doesn't apply.
 
 ## Review log
 

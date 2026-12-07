@@ -1,6 +1,7 @@
 """The engine's light core: sport- and platform-agnostic, pydantic and the standard library only,
 so the API can import it (D-004, D-158). It never imports `engine.sports` (D-022)."""
 
+from engine.core.backtest_summary import BacktestSummary
 from engine.core.contest import NFL_MARGIN_SD, MarketGap, Ranked, RankRow, market_gap, rank
 from engine.core.inputs import INPUT_IDS, INPUTS, InputDef
 from engine.core.interfaces import (
@@ -32,6 +33,7 @@ __all__ = [
     "NFL_MARGIN_SD",
     "INPUT_IDS",
     "SPEC_SCHEMA_VERSION",
+    "BacktestSummary",
     "Cover",
     "EmpiricalMargin",
     "GameContext",

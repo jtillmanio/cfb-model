@@ -15,6 +15,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from db.migrate import alembic_config
 from db.session import make_engine, sqlalchemy_url
+from engine.backtest.harness import spec_hash
+from engine.core import BacktestSummary
 from engine.core.spec import ModelSpec
 
 SPORT = "pytest"  # a throwaway sport, so the fixture's production version never interferes
@@ -355,24 +357,33 @@ def test_the_seeded_registry(db_conn: Connection):
 
 
 def test_v1_0s_backtest_carries_its_metrics_and_weights(db_conn: Connection):
-    fitted, metrics = db_conn.execute(
+    """TASK-084 AC-4: the summary is the real shape, keeps § 7's numbers, and fails calibration."""
+    fitted, metrics, spec = db_conn.execute(
         text(
-            "SELECT r.fitted_params, r.metrics FROM model_runs r"
+            "SELECT r.fitted_params, r.metrics, v.spec FROM model_runs r"
             " JOIN model_versions v ON v.id = r.model_version_id"
             " WHERE v.sport_id = 'cfb' AND v.name = 'power' AND v.version = 'v1.0'"
             " AND r.run_type = 'backtest' AND r.status = 'succeeded'"
         )
     ).one()
-    # design/sample-data.md § 7 and 02 › Seed data.
-    assert metrics["validation"] == {
-        "seasons": [2016, 2023], "picks": 1184, "win_pct": 0.541, "roi": 0.033,
-    }  # fmt: skip
-    assert metrics["holdout"] == {
-        "seasons": [2024, 2025], "picks": 263, "win_pct": 0.532, "roi": 0.016,
-    }  # fmt: skip
-    assert metrics["accuracy"] == {"mae": 12.9, "closing_mae": 12.6}
-    assert [b["picks"] for b in metrics["pick_buckets"]] == [512, 431, 176, 65]
-    assert len(metrics["calibration"]) == 6
+    summary = BacktestSummary.model_validate(metrics)
+    assert summary.spec_hash == spec_hash(ModelSpec.model_validate(spec))
+    # design/sample-data.md § 7 and 02 › Seed data, to the decimal the design shows.
+    val, hold = summary.validation, summary.holdout
+    assert hold is not None
+    assert (val.seasons[0], val.seasons[-1], val.picks) == (2016, 2023, 1184)
+    assert (round(val.win_pct or 0, 3), round(val.roi or 0, 3)) == (0.541, 0.033)
+    assert (hold.seasons, hold.picks) == ((2024, 2025), 263)
+    assert (round(hold.win_pct or 0, 3), round(hold.roi or 0, 3)) == (0.532, 0.016)
+    assert (summary.accuracy.mae, summary.accuracy.closing_mae) == (12.9, 12.6)
+    assert [b.picks for b in summary.pick_buckets] == [512, 431, 176, 65]
+    assert [(b.predicted, b.hit_rate) for b in summary.calibration if b.count] == [
+        (0.525, 0.52), (0.55, 0.541), (0.575, 0.562), (0.6, 0.578), (0.625, 0.589), (0.65, 0.596),
+    ]  # fmt: skip
+    top = summary.calibration[-1]
+    assert (top.low, top.high, top.hit_rate) == (0.65, None, 0.596)  # 65%+ → 59.6%
+    calibration = summary.gate("calibration")
+    assert calibration is not None and calibration.status == "fail"  # as v1's real one (D-144)
     # § 8's learned weights.
     assert fitted["home_field"] == 2.3
     assert fitted["inputs"] == {

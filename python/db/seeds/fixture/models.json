@@ -1,5 +1,5 @@
 {
-  "_source": "design/sample-data.md §1 (week-6 model lines and win %), §2 (Texas vs Oklahoma drivers and σ), §4 (ratings entering week 6, with off/def), §7 (backtest summaries) and §8 (v1.0 settings, learned weights, versions); weekly ratings from the `traj` arrays in design/handoff/designs/rankings-data.js (preseason = entering week 1). The 18 filler teams' ratings are invented and stay below Utah every week, as do the 24 teams picks.json adds (from Tulane on; drawn once with a fixed seed, no ties in any week, TASK-040). pred_margin is home − away and home_win_prob is the home team's (§1 states both from the favorite's side); drivers are the §2 table in home − away points. The success_rate weight is per share of plays (the input registry's unit): §8's ×0.31 is per percentage point. Run times come from the fixture calendar in week6.json (TASK-034). v1.0 fixes picks.market_shrinkage_k at 1.0, not the tuned 0.6 of the design's settings table: v1 fixes k at 1 (D-141) and its picks are unshrunk, so engine.core resolves its pick rules (TASK-055). Test DB only (D-089).",
+  "_source": "design/sample-data.md §1 (week-6 model lines and win %), §2 (Texas vs Oklahoma drivers and σ), §4 (ratings entering week 6, with off/def), §7 (backtest summaries) and §8 (v1.0 settings, learned weights, versions); weekly ratings from the `traj` arrays in design/handoff/designs/rankings-data.js (preseason = entering week 1). The 18 filler teams' ratings are invented and stay below Utah every week, as do the 24 teams picks.json adds (from Tulane on; drawn once with a fixed seed, no ties in any week, TASK-040). pred_margin is home − away and home_win_prob is the home team's (§1 states both from the favorite's side); drivers are the §2 table in home − away points. The success_rate weight is per share of plays (the input registry's unit): §8's ×0.31 is per percentage point. Run times come from the fixture calendar in week6.json (TASK-034). v1.0 fixes picks.market_shrinkage_k at 1.0, not the tuned 0.6 of the design's settings table: v1 fixes k at 1 (D-141) and its picks are unshrunk, so engine.core resolves its pick rules (TASK-055). The backtests' metrics are `engine.core.BacktestSummary`s (TASK-084, D-189), checked on seed: v1.0 keeps §7's validation (54.1%, 1,184 picks, ROI +3.3%: 638-541-5), holdout (53.2%, 263, +1.6%: 140-123-0), MAE 12.9 vs 12.6, bucket sizes and calibration rows (each `predicted` its bin's mean). §7's bucket win rates average 53.9%, not 54.1%, so the buckets keep their sizes and take win rates that sum to 638-541-5. Invented: the game and calibration-bin counts, the holdout's MAE (12.8 vs 12.5), the gate details, and the run folders and spec hashes (each version's spec's real hash). The 62.5% and 65%+ bins hold 100+ games over ±3 points, so the calibration gate is `fail`, as v1's real one (D-144). Test DB only (D-089).",
   "sport": "cfb",
   "market": "spread",
   "name": "power",
@@ -135,22 +135,35 @@
         }
       },
       "metrics": {
-        "validation": {"seasons": [2016, 2023], "picks": 1184, "win_pct": 0.541, "roi": 0.033},
-        "holdout": {"seasons": [2024, 2025], "picks": 263, "win_pct": 0.532, "roi": 0.016},
-        "accuracy": {"mae": 12.9, "closing_mae": 12.6},
+        "summary_version": 1,
+        "backtest_id": "backtests/20260820T140100000000Z-734a9ce8d3c7",
+        "spec_hash": "734a9ce8d3c73c17539d0e5916f6ccb43271198ad88b3057ba2a7e685a4126ba",
+        "model": "efficiency",
+        "validation": {"picks": 1184, "wins": 638, "losses": 541, "pushes": 5, "win_pct": 0.5411365564037319, "roi": 0.033078880407124665, "run": "backtests/20260820T140100000000Z-734a9ce8d3c7", "seasons": [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023], "accuracy": {"games": 5312, "mae": 12.9, "closing_mae": 12.6}},
+        "holdout": {"picks": 263, "wins": 140, "losses": 123, "pushes": 0, "win_pct": 0.532319391634981, "roi": 0.016246111303145485, "run": "backtests/20260820T143000000000Z-734a9ce8d3c7", "seasons": [2024, 2025], "accuracy": {"games": 1606, "mae": 12.8, "closing_mae": 12.5}},
+        "accuracy": {"games": 5312, "mae": 12.9, "closing_mae": 12.6},
         "pick_buckets": [
-          {"label": "2.5–3.5", "picks": 512, "win_pct": 0.52},
-          {"label": "3.5–5.0", "picks": 431, "win_pct": 0.546},
-          {"label": "5.0–7.0", "picks": 176, "win_pct": 0.569},
-          {"label": "7.0+", "picks": 65, "win_pct": 0.554}
+          {"picks": 512, "wins": 270, "losses": 240, "pushes": 2, "win_pct": 0.5294117647058824, "roi": 0.0106951871657754, "label": "2.5–3.5"},
+          {"picks": 431, "wins": 233, "losses": 196, "pushes": 2, "win_pct": 0.5431235431235432, "roi": 0.03687221869040046, "label": "3.5–5.0"},
+          {"picks": 176, "wins": 98, "losses": 77, "pushes": 1, "win_pct": 0.56, "roi": 0.06909090909090906, "label": "5.0–7.0"},
+          {"picks": 65, "wins": 37, "losses": 28, "pushes": 0, "win_pct": 0.5692307692307692, "roi": 0.08671328671328665, "label": "7.0+"}
         ],
         "calibration": [
-          {"predicted": 0.525, "hit_rate": 0.52},
-          {"predicted": 0.55, "hit_rate": 0.541},
-          {"predicted": 0.575, "hit_rate": 0.562},
-          {"predicted": 0.6, "hit_rate": 0.578},
-          {"predicted": 0.625, "hit_rate": 0.589},
-          {"predicted": 0.65, "hit_rate": 0.596}
+          {"low": 0.5, "high": 0.525, "count": 0, "predicted": null, "hit_rate": null},
+          {"low": 0.525, "high": 0.55, "count": 1450, "predicted": 0.525, "hit_rate": 0.52},
+          {"low": 0.55, "high": 0.575, "count": 1210, "predicted": 0.55, "hit_rate": 0.541},
+          {"low": 0.575, "high": 0.6, "count": 980, "predicted": 0.575, "hit_rate": 0.562},
+          {"low": 0.6, "high": 0.625, "count": 760, "predicted": 0.6, "hit_rate": 0.578},
+          {"low": 0.625, "high": 0.65, "count": 520, "predicted": 0.625, "hit_rate": 0.589},
+          {"low": 0.65, "high": null, "count": 310, "predicted": 0.65, "hit_rate": 0.596}
+        ],
+        "gates": [
+          {"key": "mae", "name": "Margin MAE vs the closing line", "status": "pass", "detail": "model MAE − closing MAE is +0.30 pts (target ≤ +0.5)"},
+          {"key": "ats", "name": "ATS win % vs closing", "status": "pass", "detail": "54.1% on 638-541-5 (target > 52.4%)"},
+          {"key": "edge_trend", "name": "Edge trend", "status": "pass", "detail": "slope +0.024 per point of edge, 95% interval +0.009 to +0.039 (target: above zero)"},
+          {"key": "consistency", "name": "Consistency", "status": "pass", "detail": "2 of 8 seasons below 50% (at most 2); without 2020, ATS 53.6% (target > 52.4%)"},
+          {"key": "calibration", "name": "Calibration", "status": "fail", "detail": "bins over ±3 pts: 62.5–65% +3.6, 65%+ +5.4"},
+          {"key": "holdout", "name": "Holdout", "status": "pass", "detail": "ATS 53.2% (target > 50%), MAE gap +0.30 pts"}
         ]
       }
     },
@@ -162,8 +175,35 @@
       "finished_at": "2026-09-14T15:00:00Z",
       "fitted_params": null,
       "metrics": {
-        "validation": {"seasons": [2016, 2023], "win_pct": 0.544},
-        "accuracy": {"mae": 12.8, "closing_mae": 12.6}
+        "summary_version": 1,
+        "backtest_id": "backtests/20260914T140100000000Z-ac9bb035bec4",
+        "spec_hash": "ac9bb035bec44c1a69d797bf0e6260729a85c9ef3bf6da494122d31cb6f28323",
+        "model": "efficiency",
+        "validation": {"picks": 1190, "wins": 645, "losses": 541, "pushes": 4, "win_pct": 0.5438448566610455, "roi": 0.03824927180745054, "run": "backtests/20260914T140100000000Z-ac9bb035bec4", "seasons": [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023], "accuracy": {"games": 5312, "mae": 12.8, "closing_mae": 12.6}},
+        "holdout": null,
+        "accuracy": {"games": 5312, "mae": 12.8, "closing_mae": 12.6},
+        "pick_buckets": [
+          {"picks": 515, "wins": 272, "losses": 241, "pushes": 2, "win_pct": 0.530214424951267, "roi": 0.012227538543327976, "label": "2.5–3.5"},
+          {"picks": 433, "wins": 236, "losses": 195, "pushes": 2, "win_pct": 0.5475638051044084, "roi": 0.04534908247205225, "label": "3.5–5.0"},
+          {"picks": 177, "wins": 100, "losses": 77, "pushes": 0, "win_pct": 0.5649717514124294, "roi": 0.07858243451463788, "label": "5.0–7.0"},
+          {"picks": 65, "wins": 37, "losses": 28, "pushes": 0, "win_pct": 0.5692307692307692, "roi": 0.08671328671328665, "label": "7.0+"}
+        ],
+        "calibration": [
+          {"low": 0.5, "high": 0.525, "count": 0, "predicted": null, "hit_rate": null},
+          {"low": 0.525, "high": 0.55, "count": 1462, "predicted": 0.525, "hit_rate": 0.521},
+          {"low": 0.55, "high": 0.575, "count": 1204, "predicted": 0.55, "hit_rate": 0.543},
+          {"low": 0.575, "high": 0.6, "count": 975, "predicted": 0.575, "hit_rate": 0.564},
+          {"low": 0.6, "high": 0.625, "count": 757, "predicted": 0.6, "hit_rate": 0.58},
+          {"low": 0.625, "high": 0.65, "count": 522, "predicted": 0.625, "hit_rate": 0.591},
+          {"low": 0.65, "high": null, "count": 310, "predicted": 0.65, "hit_rate": 0.598}
+        ],
+        "gates": [
+          {"key": "mae", "name": "Margin MAE vs the closing line", "status": "pass", "detail": "model MAE − closing MAE is +0.20 pts (target ≤ +0.5)"},
+          {"key": "ats", "name": "ATS win % vs closing", "status": "pass", "detail": "54.4% on 645-541-4 (target > 52.4%)"},
+          {"key": "edge_trend", "name": "Edge trend", "status": "pass", "detail": "slope +0.026 per point of edge, 95% interval +0.011 to +0.041 (target: above zero)"},
+          {"key": "consistency", "name": "Consistency", "status": "pass", "detail": "2 of 8 seasons below 50% (at most 2); without 2020, ATS 53.9% (target > 52.4%)"},
+          {"key": "calibration", "name": "Calibration", "status": "fail", "detail": "bins over ±3 pts: 62.5–65% +3.4, 65%+ +5.2"}
+        ]
       }
     },
     {
