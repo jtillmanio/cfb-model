@@ -11,7 +11,9 @@ one query of its budget on it (docs/02-architecture.md › Components › 2).
   a `succeeded` `scheduled` run that season (production's v1.0 is paper-traded as `candidate`,
   D-144). M23's model switcher replaces this (D-147).
 - **Record:** `model_record`'s newest `to_date` row for the version and season (D-142: the newest
-  week's to-date row is the season; `win_pct` 0–100).
+  week's to-date row is the season; `win_pct` 0–100). The newest week is found first, from the
+  version's current market picks, and the view is read for that week alone, so no other week's
+  to-date row is graded (TASK-083).
 - **Lines updated:** the newest `snapshot` `captured_at` up to now on the season's games (each
   `lines` pull inserts a row per book at its `captured_at`; a later one, at a fixture time before
   it, hasn't happened yet). **Stale:** more than 24 h before now while a week
@@ -129,12 +131,24 @@ SHELL_SQL = text(
     {SEASON},
     {SHOWN},
     {NEXT_WEEK},
+    newest AS (
+        SELECT g.season_type, g.week
+        FROM current_picks c
+        JOIN games g ON g.id = c.game_id
+        WHERE c.model_version_id = (SELECT id FROM shown)
+            AND c.line_source = 'market'
+            AND g.season = (SELECT season FROM season)
+        ORDER BY g.season_type = 'postseason' DESC, g.week DESC
+        LIMIT 1
+    ),
     record AS (
         SELECT r.wins, r.losses, r.pushes, r.win_pct, r.units, r.avg_clv
         FROM model_record r
         WHERE r.model_version_id = (SELECT id FROM shown)
             AND r.season = (SELECT season FROM season)
             AND r.breakdown = 'to_date'
+            AND r.season_type = (SELECT season_type FROM newest)
+            AND r.week = (SELECT week FROM newest)
         ORDER BY r.season_type = 'postseason' DESC, r.week DESC
         LIMIT 1
     ),

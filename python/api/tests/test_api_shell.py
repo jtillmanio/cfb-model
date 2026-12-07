@@ -8,6 +8,7 @@ sport inside db_conn's rolled-back transaction."""
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -465,3 +466,90 @@ def test_the_record_keeps_decimals_out_of_the_response():
 
     assert got.record is not None
     assert (got.record.win_pct, got.record.units, got.record.avg_clv) == (100.0, 1.0, None)
+
+
+# TASK-083: the record is read without grading each pick over every game.
+
+RECORD_NOW = "2026-10-08T22:00:00-04:00"  # Thu 10:00 PM ET, week 6 still ahead
+
+
+def _shell_plan(conn: Connection, analyze: bool = False) -> dict[str, Any]:
+    sql, params = shell.query(datetime.fromisoformat(RECORD_NOW))
+    if not analyze:
+        return m.explain(conn, str(sql), params)
+    conn.execute(text("SET LOCAL enable_seqscan = off"))
+    raw = conn.execute(text(f"EXPLAIN (ANALYZE, FORMAT JSON) {sql}"), params).scalar_one()
+    return (json.loads(raw) if isinstance(raw, str) else raw)[0]["Plan"]
+
+
+def test_the_record_matches_model_record_at_the_contest_fixture_time(db_conn: Connection):
+    """AC-1: the shell's record is `model_record`'s newest to-date row for the shown version and
+    season, read directly: wins, losses, pushes, win %, units and average CLV."""
+    expected = db_conn.execute(
+        text(
+            "SELECT wins, losses, pushes, win_pct, units, avg_clv FROM model_record"
+            f" WHERE model_version_id = ({SEEDED_V1}) AND season = 2026 AND breakdown = 'to_date'"
+            " ORDER BY season_type = 'postseason' DESC, week DESC LIMIT 1"
+        )
+    ).one()
+    assert (expected.wins, expected.losses, expected.pushes) == (32, 24, 1)
+
+    got = shell.load(db_conn, datetime.fromisoformat(RECORD_NOW), "cfb").record
+
+    assert got is not None
+    assert (got.wins, got.losses, got.pushes) == (expected.wins, expected.losses, expected.pushes)
+    assert got.win_pct == pytest.approx(float(expected.win_pct))
+    assert got.units == pytest.approx(float(expected.units))
+    assert got.avg_clv == pytest.approx(float(expected.avg_clv))
+
+
+def test_the_record_reads_each_picks_own_game_market(db_conn: Connection):
+    """AC-2: `game_market` is read through a lateral per pick, so each of its `games` scans has an
+    index condition on the pick's `game_id`. Nested loops are priced out (as D-185's test), so the
+    plan holds on any table statistics: an unfiltered read would show as a merge or hash join over
+    every game. (A lateral is a nested loop whatever the setting, so it still plans as one.)"""
+    db_conn.execute(text("SET LOCAL enable_nestloop = off"))
+    plan = _shell_plan(db_conn)
+
+    # game_market's laterals read line_snapshots by the alias of its own `games` scan.
+    aliases = {
+        match.group(1)
+        for scan in m.scans(plan, "line_snapshots")
+        for match in [re.search(r"game_id = (\w+)\.id", _cond(scan))]
+        if match
+    }
+    assert aliases, "the shell plan reads no game_market"
+    for alias in aliases:
+        games = [s for s in m.scans(plan, "games") if s["Alias"] == alias]
+        assert games, alias
+        for node in games:
+            assert node["Node Type"] != "Seq Scan", node
+            assert re.search(r"\bid = \w+\.game_id\b", _cond(node)), node
+
+
+def test_the_record_grades_only_the_newest_week(db_conn: Connection):
+    """AC-4: the shell's `record` reads the version's newest week alone: `model_record`'s read
+    returns the one to-date row, not one per week (6 at the fixture). Row counts, never timings."""
+    plan = _shell_plan(db_conn, analyze=True)
+
+    reads = [
+        node
+        for node in _nodes(plan)
+        if node.get("Alias") == "r" and node["Node Type"] == "Subquery Scan"
+    ]
+    assert len(reads) == 1, reads
+    assert reads[0]["Actual Rows"] == 1, reads[0]
+
+
+def _nodes(plan: dict[str, Any]) -> list[dict[str, Any]]:
+    found = [plan]
+    for child in plan.get("Plans", []):
+        found += _nodes(child)
+    return found
+
+
+def _cond(node: dict[str, Any]) -> str:
+    """A scan's index condition, or its bitmap's: the bitmap index scan below holds it."""
+    own = node.get("Index Cond") or node.get("Recheck Cond") or ""
+    below = " ".join(_cond(child) for child in node.get("Plans", []))
+    return f"{own} {below}".strip()
