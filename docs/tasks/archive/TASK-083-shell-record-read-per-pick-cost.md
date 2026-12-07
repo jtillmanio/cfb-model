@@ -1,7 +1,7 @@
 ---
 id: TASK-083
 title: Read the shell's season record without grading each pick separately
-status: Review
+status: Done
 depends_on: []
 size: S
 model: sonnet
