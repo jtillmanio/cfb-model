@@ -24,6 +24,7 @@ from sqlalchemy import Connection, text
 
 from db.config import refuse_if_live, repo_root, resolve_test_database_url
 from db.session import make_engine
+from engine.core.backtest_summary import BacktestSummary
 from engine.core.contest_rules import ContestRules
 from engine.core.spec import ModelSpec
 from engine.publish.reference import (
@@ -315,7 +316,9 @@ def _seed_models(
     number of new ratings and predictions, and the version ids by version."""
     version_ids = _seed_versions(conn, data)
     for b in data["backtests"]:
-        _seed_run(
+        if b["metrics"] is not None:
+            BacktestSummary.model_validate(b["metrics"])  # refuse a shape the API can't read
+        run_id = _seed_run(
             conn,
             version_ids[b["version"]],
             {
@@ -332,6 +335,17 @@ def _seed_models(
                 "metrics": b["metrics"],
             },
         )
+        stored = conn.execute(
+            text("SELECT metrics FROM model_runs WHERE id = :id"), {"id": run_id}
+        ).scalar_one()
+        if stored != b["metrics"]:
+            # A run is reused, never changed, so a test DB seeded before TASK-084 would keep the
+            # old hand-written metrics without a word.
+            raise FixtureDrift(
+                f"the test DB's {data['name']} {b['version']} backtest metrics differ from"
+                " models.json: rebuild the test DB (drop and recreate its schema, then"
+                " db:migrate:test and db:seed)"
+            )
 
     starts = _week_starts(week_data)
     ratings = data["ratings"]
