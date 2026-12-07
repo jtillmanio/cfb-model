@@ -55,6 +55,8 @@ function game(over: Partial<SlateGame> = {}): SlateGame {
     home: team("HOME"),
     away_points: null,
     home_points: null,
+    period: null,
+    clock: null,
     cover: null,
     market: {
       opening_spread_home: -3,
@@ -383,6 +385,29 @@ describe("rowView: the Pick · result notes", () => {
     );
     expect(trailing.notes).toEqual([{ text: "IOWA +1.5 · not yet", tone: "neg" }]);
     expect(trailing.notes[0].text).not.toMatch(/lost/i);
+  });
+
+  it("live carries the clock text and the full line, and no other state does (AC-3)", () => {
+    const osu = { status: "in_progress" as const, away: team("PUR"), home: team("OSU"), period: 3, clock: "09:12" };
+    const row = rowView(game({ ...osu, away_points: 3, home_points: 24 }), RULES, ET);
+    expect(row.status).toBe("live");
+    expect(row.liveClock).toBe("Q3 9:12");
+    expect(row.liveLine).toBe("Live: OSU 24, PUR 3 · Q3 9:12");
+
+    const ot = rowView(game({ ...osu, period: 5, clock: null, away_points: 31, home_points: 31 }), RULES, ET);
+    expect(ot.liveClock).toBe("OT");
+    expect(ot.liveLine).toBe("Live: PUR 31, OSU 31 · OT");
+
+    const noClock = rowView(game({ status: "in_progress", away_points: 3, home_points: 24 }), RULES, ET);
+    expect(noClock.statusLabel).toBe("Live");
+    expect(noClock.liveClock).toBeNull();
+    expect(noClock.liveLine).toBe("Live");
+
+    const final = rowView(game({ status: "final", away_points: 24, home_points: 31 }), RULES, ET);
+    expect(final.statusLabel).toBe("Final");
+    expect([final.liveClock, final.liveLine]).toEqual([null, null]);
+    const scheduled = rowView(game(), RULES, ET);
+    expect([scheduled.liveClock, scheduled.liveLine]).toEqual([null, null]);
   });
 
   it("live without a pick has no note", () => {

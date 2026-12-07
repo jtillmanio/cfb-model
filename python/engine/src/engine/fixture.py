@@ -108,6 +108,8 @@ def _upsert_games(
                 "home_points": g["home_points"],
                 "away_points": g["away_points"],
                 "status": g["status"],
+                "period": g.get("period"),
+                "clock": g.get("clock"),
             }
             for g in games
         ],

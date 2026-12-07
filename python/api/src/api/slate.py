@@ -123,6 +123,10 @@ class SlateGameOut(BaseModel):
     home: SlateTeamOut
     away_points: int | None
     home_points: int | None
+    # In progress only (TASK-082, D-178): the period (5 and up is overtime) and CFBD's clock
+    # string as given, e.g. "09:12"; None on every other status.
+    period: int | None
+    clock: str | None
     cover: Literal["home", "away", "push"] | None  # final games only
     market: SlateMarketOut
     model: SlateModelOut | None  # None: the run made no prediction for the game
@@ -245,6 +249,7 @@ GAMES_SQL = text(
     )
     SELECT
         g.id, g.kickoff_at, g.game_date, g.status, g.neutral_site, g.home_points, g.away_points,
+        g.period, g.clock,
         {shell.CUTOFF} <= :now AS started,
         vn.name AS venue_name, vn.city AS venue_city, vn.state AS venue_state,
         {_team_columns("home", "ht", "hs", "hr")},
@@ -526,6 +531,8 @@ def slate_from(
             home=_team(r, "home"),
             away_points=r.away_points,
             home_points=r.home_points,
+            period=r.period,
+            clock=r.clock,
             cover=_cover(r, market),
             market=market,
             model=_model(r, market.current_spread_home, game_rules, game_params),

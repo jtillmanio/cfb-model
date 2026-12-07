@@ -98,6 +98,8 @@ export function weekGames(now: Now = "thu", picksPerPeriod = 4): ContestGame[] {
       home: d.home,
       away_points: null,
       home_points: null,
+      period: null,
+      clock: null,
       contest_line_id: 100 + d.id,
       contest_spread_home: -d.cA,
       contest_captured_at: at(NOW.thu - 50),

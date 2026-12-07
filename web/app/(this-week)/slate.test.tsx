@@ -22,6 +22,8 @@ const GAME: SlateGame = {
   home: { id: 2, school: "Ohio State", abbreviation: "OSU", color: "#BB0000", logo_url: null, division: "fbs", rank: 1 },
   away_points: null,
   home_points: null,
+  period: null,
+  clock: null,
   cover: null,
   market: { opening_spread_home: -28, current_spread_home: -27.5, closing_spread_home: null, snapshots: [] },
   model: { pred_margin: 31.2, home_win_prob: 0.99, edge: 3.7, side: "home", cover_prob: 0.6057 },

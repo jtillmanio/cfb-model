@@ -207,7 +207,27 @@ function Status({ row }: { row: RowView }) {
       data-cell="status"
       className="flex h-6 items-center gap-2 text-caption text-muted-foreground md:h-auto md:flex-col md:items-start md:gap-px"
     >
-      {row.status === "live" ? (
+      {row.status === "live" && row.liveClock !== null ? (
+        // The boards: phone and desktop draw a dot and the clock on one line, tablet draws `Live`
+        // above the clock. The full line is the cell's accessible text (TASK-082, D-178).
+        <span className="flex items-center gap-1.5 text-live md:flex-col md:items-start md:gap-px wide:flex-row wide:items-center wide:gap-1.5">
+          <span data-slot="live-dot" aria-hidden className="size-1.5 rounded-full bg-current md:hidden wide:block" />
+          <span aria-hidden className="hidden items-center gap-1.5 font-semibold md:flex wide:hidden">
+            <span className="size-1.5 rounded-full bg-current" />
+            Live
+          </span>
+          <span
+            data-slot="live-clock"
+            aria-hidden
+            className="font-mono font-medium tabular-nums md:text-label md:text-foreground wide:text-caption wide:text-live"
+          >
+            {row.liveClock}
+          </span>
+          <span data-slot="live-line" className="sr-only">
+            {row.liveLine}
+          </span>
+        </span>
+      ) : row.status === "live" ? (
         <span className="flex items-center gap-1.5 font-semibold text-live">
           <span data-slot="live-dot" aria-hidden className="size-1.5 rounded-full bg-current" />
           Live

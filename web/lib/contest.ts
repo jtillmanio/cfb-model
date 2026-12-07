@@ -7,7 +7,10 @@ import {
   formatBet,
   formatCoverPct,
   formatKickoff,
+  formatLeaderFirst,
   formatLineNumber,
+  formatLiveClock,
+  formatLiveLine,
   formatOrdinal,
   formatPoints,
   formatRecord,
@@ -16,6 +19,7 @@ import {
   formatWinRate,
   signed,
 } from "./format";
+import { coverStanding } from "./slate";
 
 type Schemas = components["schemas"];
 export type ContestPage = Schemas["ContestPageOut"];
@@ -703,6 +707,59 @@ export function copyText(
     return [`${entryLine(game, entry)} (${game.away.school} ${sep} ${game.home.school}, ${kickoff})`];
   });
   return [`${contestName} · Week ${period}`, ...lines].join("\n");
+}
+
+export type LiveRow = {
+  /** `Q3 9:12`, or `OT` */
+  clock: string;
+  /** `OSU 24, PUR 3`: the leader first, the away team first on a tie */
+  score: string;
+  /** The design's full line, `Live: OSU 24, PUR 3 · Q3 9:12`: the row's accessible text */
+  line: string;
+  /** Where the pick on the game stands: its head, what a favourite behind needs, and a tone */
+  stand: { head: string; needs: string | null; tone: "pos" | "neg" | "muted" } | null;
+};
+
+/**
+ * A locked game in progress as the Contest slate draws it (Contest Mobile): the clock and score,
+ * and where the pick on it stands against the contest line. The pick is your entry, else the
+ * model's side when the game ranked in its top N before kickoff (a locked game's `rank` is where
+ * it stood then; `top_n` is only for the open games, D-174). A pick that's behind is `Behind by
+ * N`, never lost (F-32 AC-2). Null for any other game, or one with no period (D-178).
+ */
+export function liveRow(game: ContestGame, entries: readonly ContestEntry[], picks: number): LiveRow | null {
+  if (!game.locked || game.status !== "in_progress" || game.period === null) return null;
+  const clock = formatLiveClock(game.period, game.clock);
+  if (clock === null) return null;
+  const [away, home] = [abbr(game.away), abbr(game.home)];
+  const [awayPts, homePts] = [game.away_points ?? 0, game.home_points ?? 0];
+
+  const entry = entries.find((e) => e.game_id === game.id);
+  const bet = entry
+    ? { side: entry.side, line: entry.line }
+    : game.model !== null && game.rank <= picks
+      ? { side: game.model.side, line: game.contest_spread_home }
+      : null;
+  let stand: LiveRow["stand"] = null;
+  if (bet !== null) {
+    const now = coverStanding(awayPts, homePts, bet.side, bet.line);
+    stand =
+      now.state === "covering"
+        ? { head: "Covering", needs: null, tone: "pos" }
+        : now.state === "push"
+          ? { head: "On the number", needs: null, tone: "muted" }
+          : {
+              head: `Behind by ${formatPoints(-now.cushion)}`,
+              needs: now.needs === null ? null : `needs ${now.needs}+`,
+              tone: "neg",
+            };
+  }
+  return {
+    clock,
+    score: formatLeaderFirst(away, awayPts, home, homePts),
+    line: formatLiveLine(away, awayPts, home, homePts, game.period, game.clock),
+    stand,
+  };
 }
 
 /** The pick agrees with the model: one of its top N, on its side. */

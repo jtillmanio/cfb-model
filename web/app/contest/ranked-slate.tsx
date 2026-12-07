@@ -18,6 +18,7 @@ import {
   filterGames,
   impliedText,
   lineChip,
+  liveRow,
   locksIn,
   locksSoon,
   nextBestText,
@@ -86,7 +87,7 @@ export function RankedSlate({ games, entries, picks, now, minEdgePts, onTap }: P
     differs: differsCount(games),
   };
   const full = entries.length >= picks;
-  const rowProps = { entries, full, now, minEdgePts, onTap };
+  const rowProps = { entries, picks, full, now, minEdgePts, onTap };
 
   return (
     <section aria-label="Ranked slate" className="flex flex-col gap-3">
@@ -165,6 +166,7 @@ function GameRows({
   game: ContestGame;
   children?: React.ReactNode;
   entries: readonly ContestEntry[];
+  picks: number;
   full: boolean;
   now: string;
   minEdgePts: number | null;
@@ -200,6 +202,7 @@ function CutoffRow({ label, next }: { label: string; next: ContestGame }) {
 function GameRow({
   game,
   entries,
+  picks,
   full,
   now,
   minEdgePts,
@@ -207,6 +210,7 @@ function GameRow({
 }: {
   game: ContestGame;
   entries: readonly ContestEntry[];
+  picks: number;
   full: boolean;
   now: string;
   minEdgePts: number | null;
@@ -226,6 +230,7 @@ function GameRow({
   const clears = edgeClears(game, minEdgePts);
   const below = game.model !== null && minEdgePts !== null && !clears;
   const soon = !game.locked && locksSoon(game, now);
+  const live = liveRow(game, entries, picks);
 
   return (
     <li
@@ -382,6 +387,44 @@ function GameRow({
           </dd>
         </div>
       </dl>
+
+      {live ? (
+        // Contest Mobile's live strip: the clock and score, and where the pick on it stands. A
+        // pick that's behind reads Behind by N, never lost (F-32 AC-2); the full line is the
+        // strip's accessible text (TASK-082).
+        <div
+          data-slot="live-row"
+          className="col-span-2 flex items-center gap-3 border-t pt-2 wide:col-span-full wide:pt-1.5"
+        >
+          <span
+            data-slot="live-clock"
+            aria-hidden
+            className="flex items-center gap-1.5 font-mono text-caption font-medium whitespace-nowrap text-live"
+          >
+            <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            {`${live.clock} · ${live.score}`}
+          </span>
+          <span data-slot="live-line" className="sr-only">
+            {live.line}
+          </span>
+          <span className="flex-1" />
+          {live.stand ? (
+            <span data-slot="live-stand" data-tone={live.stand.tone} className="flex flex-col items-end">
+              <span
+                className={cn(
+                  "text-label font-semibold",
+                  live.stand.tone === "pos" ? "text-pos" : live.stand.tone === "neg" ? "text-neg" : "text-muted-foreground",
+                )}
+              >
+                {live.stand.head}
+              </span>
+              {live.stand.needs ? (
+                <span className="text-caption text-muted-foreground">{live.stand.needs}</span>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </li>
   );
 }

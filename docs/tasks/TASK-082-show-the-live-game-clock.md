@@ -1,14 +1,14 @@
 ---
 id: TASK-082
 title: Show the live game clock on This Week and the Contest slate
-status: Ready
+status: In progress
 depends_on: [TASK-074]
 size: M
 model: sonnet
 autonomy: attended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 29c1f5e
 ---
 
 # TASK-082 — Show the live game clock on This Week and the Contest slate
@@ -59,9 +59,47 @@ Each item names an observable result and an expected value or state.
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Record the live line's copy (leader first, away first on a tie; `OT`/`2OT` with no clock) as a decision (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved 2026-12-04 with option A (the boards' layout; the AC-3 string is the status cell's accessible text).
+
+**Design reading.** `design/sample-data.md` § 1 writes the live row as one string, "Live: OSU 24, PUR 3 · Q3 9:12". The boards draw it apart: This Week Desktop and Mobile put a live dot and `Q3 9:12` in the status cell (`r.clock`), This Week Tablet puts `Live` above `Q3 9:12`, and the scores stay in the team lines. Contest Mobile draws `● Q3 9:12 · OSU 24, PUR 3` with "Behind by 6 · needs 28+". The design rules layout, so the rows follow the boards; the AC-3 string is built by the formatter and is the status cell's accessible text (owner, option A). Both copies put the leader first (`OSU 24, PUR 3`, `IOWA 10, WIS 7`).
+
+**Steps**
+1. API: `SlateGameOut` and `ContestGameOut` gain `period: int | None` and `clock: str | None`, read from `g.period` and `g.clock` in each `GAMES_SQL`; `clock` passes CFBD's string through (D-178).
+2. Fixture: `week6.json` gives OSU–Purdue `period: 3, clock: "09:12"` and Iowa–Wisconsin `period: 2, clock: "02:41"`; `engine/fixture.py` `_upsert_games` passes them to `upsert_games` (absent keys stay NULL).
+3. Types: regenerate `web/lib/api-types.ts` (`pnpm --dir web api:types`); add the fields to the web test fixtures.
+4. Formatter (`web/lib/format.ts`): the clock string `MM:SS` or `H:MM:SS` → `Q3 9:12`; period 5 `OT`, 6 `2OT`, … with no clock (college overtime is untimed); anything unparsable shown as given; the score leader first, away first on a tie; the full line `Live: OSU 24, PUR 3 · Q3 9:12`, and plain `Live` with no period.
+5. This Week (`web/lib/slate.ts`, `(this-week)/slate.tsx`): the row carries the clock text and the live line; the status cell draws the dot + `Q3 9:12` at phone and desktop and `Live` above `Q3 9:12` at tablet, as the boards do, with the full line as its accessible text; `Final` unchanged.
+6. Contest slate (`web/lib/contest.ts`, `contest/ranked-slate.tsx`): a locked in-progress game shows `● Q3 9:12 · OSU 24, PUR 3` in place of "Locked"; with your entry, else the model's top-N side, on it, the pick's live state: `Behind by 6 · needs 28+`, `Covering` or `On the number`, never lost (F-32 AC-2).
+
+**Files**
+- `python/api/src/api/slate.py`, `python/api/src/api/contest.py`: the fields
+- `python/api/tests/test_api_slate.py`, `python/api/tests/test_api_contest.py`: AC-1, AC-2
+- `python/db/seeds/fixture/week6.json`: the live rows' period and clock
+- `python/engine/src/engine/fixture.py`: pass period and clock to `upsert_games` (not in "Files likely touched")
+- `web/lib/api-types.ts`: regenerated
+- `web/lib/format.ts`, `web/lib/format.test.ts`: the live-line formatter
+- `web/lib/slate.ts`, `web/lib/slate.test.ts`, `web/app/(this-week)/slate.tsx`: This Week's status cell
+- `web/lib/contest.ts`, `web/lib/contest.test.ts`, `web/lib/contest-fixture.ts`, `web/app/contest/ranked-slate.tsx`, `web/app/contest/ranked-slate.test.tsx`: the Contest slate's live row
+- `web/e2e/this-week.spec.ts`, `web/e2e/contest.spec.ts`: the journeys
+
+**Test strategy**
+- AC-1: `test_api_slate.py`: OSU–Purdue `3` / `"09:12"`; a final and a scheduled game `null`.
+- AC-2: `test_api_contest.py`: OSU–Purdue on the contest week `3` / `"09:12"`; a scheduled game `null`.
+- AC-3: `format.test.ts` (live, final, OT, 2OT, no clock, tie); `this-week.spec.ts` on the Purdue row (visible `Q3 9:12`, accessible "Live: OSU 24, PUR 3 · Q3 9:12").
+- AC-4: `contest.test.ts` (behind → "Behind by 6 · needs 28+", never lost); `contest.spec.ts` on OSU–Purdue.
+- AC-5: the existing `web/lib/api-types.test.ts`.
+
+**Risks / open questions**
+- AC-4 rests on the model's top-N pick on OSU–Purdue (the fixture has no entry of yours there; adding one would break the "2 of 4" checks). Confirm the fixture ranks OSU in the top N before building on it.
+- CFBD's clock format is undocumented; the parser takes `MM:SS` and `H:MM:SS` and shows anything else as given.
+
+**Size check:** 19 files, no schema change (migration `0009` added the columns). Within the project's 20-file limit.
+
+**Follow-ups (approved at plan):** the leader-first score order and the OT copy, as a candidate decision for `docs/decisions.md` at close-out.
 
 ## Review log
 
