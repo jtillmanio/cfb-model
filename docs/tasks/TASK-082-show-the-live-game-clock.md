@@ -1,7 +1,7 @@
 ---
 id: TASK-082
 title: Show the live game clock on This Week and the Contest slate
-status: In progress
+status: Review
 depends_on: [TASK-074]
 size: M
 model: sonnet
@@ -30,11 +30,11 @@ A game in progress shows its score and the clock ("Live: OSU 24, PUR 3 · Q3 9:1
 
 Each item names an observable result and an expected value or state.
 
-- [ ] AC-1: `GET /api/py/slate` returns `period` and `clock` for each game: on the fixture's in-progress Ohio State–Purdue row `3` and `"09:12"`, and `null` on a final or scheduled game (API test).
-- [ ] AC-2: The contest page's response carries the same two fields for each slate game (API test on a contest game in progress).
-- [ ] AC-3: This Week's row for an in-progress game reads "Live: OSU 24, PUR 3 · Q3 9:12" (the design's copy), a final one "Final", and a period of 5 or more shows "OT" (Vitest on the formatter, and the This Week e2e on the fixture row).
-- [ ] AC-4: The Contest slate shows the same live text on an in-progress game, and a pick on it that's behind shows as live, never as lost (F-32 AC-2; e2e on the fixture).
-- [ ] AC-5: The generated API types (`web/` openapi types, D-155) include the new fields, and the `api-types` Vitest check passes.
+- [x] AC-1: `GET /api/py/slate` returns `period` and `clock` for each game: on the fixture's in-progress Ohio State–Purdue row `3` and `"09:12"`, and `null` on a final or scheduled game (API test).
+- [x] AC-2: The contest page's response carries the same two fields for each slate game (API test on a contest game in progress).
+- [x] AC-3: This Week's row for an in-progress game reads "Live: OSU 24, PUR 3 · Q3 9:12" (the design's copy), a final one "Final", and a period of 5 or more shows "OT" (Vitest on the formatter, and the This Week e2e on the fixture row).
+- [x] AC-4: The Contest slate shows the same live text on an in-progress game, and a pick on it that's behind shows as live, never as lost (F-32 AC-2; e2e on the fixture).
+- [x] AC-5: The generated API types (`web/` openapi types, D-155) include the new fields, and the `api-types` Vitest check passes.
 
 ## Out of scope
 
@@ -59,7 +59,10 @@ Each item names an observable result and an expected value or state.
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Record the live line's copy (leader first, away first on a tie; `OT`/`2OT` with no clock) as a decision (approved at plan)
+- Record the live line's copy (leader first, away first on a tie; `OT`/`2OT` with no clock) as a decision (approved at plan) → docs/decisions.md § D-187
+- The Contest slate's model pick state follows the page's ranking now, not the top N `contest_results` fixed at the week's first kickoff (D-171); an API flag would be needed to follow the latter → docs/decisions.md § D-187 (Revisit if)
+- ui-verifier saw differences from the This Week boards that predate this task (the TV sub-label under the clock, the star and TV columns, the Slate/Best lines tabs) → not tracked: not part of this task's ACs, and the owner can raise them
+- One full-suite e2e run failed `web/e2e/contest.spec.ts` TASK-081 AC-2, AC-3 on the desktop project (`model-cell` bounding box null); it passed when that one test was rerun and in three later full runs → not tracked: not reproduced, cause not found; if it recurs it belongs to TASK-081's test
 
 ## Plan
 
@@ -105,7 +108,7 @@ Approved 2026-12-04 with option A (the boards' layout; the AC-3 string is the st
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 FAIL(2: ruff E501 in a test docstring; one e2e flake) → R2 PASS → R3 PASS | Audit R1 PASS (AC-5's drift check discriminates only with `api-types.ts` reverted alone; the status cell's markup got a component test) | Schema R1 APPROVE | UI R1 PASS for AC-3 at phone, tablet and desktop; AC-4 NOT RUN (the dev sign-in user has no contest on the dev server; the e2e covers it at phone and desktop) | Spec R1 CHANGES(2: model side by `rank`; plan step 6 unrecorded) → R2 CHANGES(1: FBS-vs-FCS games counted) → R3 APPROVE (round 3 allowed by the owner)
 
 ## Blocked
 
@@ -113,7 +116,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 3
+- Review rounds: 3 (spec; schema 1, UI 1; the limit is 2, round 3 allowed by the owner)
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 2 (step 6: the live strip's placement; the model-pick rule)
