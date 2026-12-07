@@ -1,0 +1,85 @@
+---
+id: TASK-092
+title: Build Game Detail: drivers, margin distribution and unit matchup
+status: Ready
+depends_on: [TASK-091]
+size: M
+model: sonnet
+autonomy: unattended
+ui: true
+plan_status: none
+planned_at_commit:
+---
+
+# TASK-092 — Build Game Detail: drivers, margin distribution and unit matchup
+
+## Goal
+
+Game Detail answers "why does the model like this?": a waterfall of what moved the model's margin, step by step, to its final number; the spread of likely margins, with the market line marked and the share of outcomes each side covers; and each team's offense against the other's defense, unit by unit, as percentiles.
+
+## Context
+
+- Task list: `docs/08-tasklist.md` › M7 › M7.8.
+- Screen: S-03 (`docs/05-ui-design-brief.md` › Screen inventory; › Screens › 2. Game Detail). The inventory's open item: the boards draw only the header and The Number for the live, final, no-line and not-a-pick states.
+- Design: `design/handoff/designs/Game Detail Desktop.dc.html` and `Game Detail Mobile.dc.html` (`drivers` waterfall / bars, `showMath`); board `Game Detail.dc.html`; `Charts.dc.html` (waterfall, distribution curve, percentile bars); `Pass C1 - Slate Contest Game.dc.html` C3a–j; light mode `Pass D - Light Mode.dc.html` (D03); data in `game-detail-data.js`.
+- Reference screenshots: `design/handoff/screenshots/05-game-detail-desktop.png`, `06-game-detail-mobile.png`.
+- Product: `docs/01-product.md` › Observable outcomes › F-05 AC-2 and AC-3.
+- Model: `docs/04-model.md` § 6 (drivers), § 10.2 (units in points); `docs/model-guide.md` (how a driver is computed, for "Show the math").
+- Decisions: D-006 (Recharts), D-053, D-071 (driver bars are neutral, `--chart-5`), D-073 (unit profile uses percentile bars), D-139 (drivers' labels and the distribution), D-068.
+- **Data:** TASK-090's response (`drivers` with each side's team resolved, the distribution's points and outcome split, unit percentiles). The page, loading and error states come from TASK-091. The UI never computes model math: the curve's points and the split come from the API.
+- **Numbers come from the response.** F-05's "+3.8, −2.4, −1.6, +0.9, +0.4, +0.2, 0.0", "46% / 17% / 37%" and "TEX offense 96th" are sample values. The fixture's drivers keep §2's points (TASK-090 relabels them), so the waterfall should land on +1.3 TEX, but the ACs assert what the response gives.
+- **States without panels on the board.** For live and final games, TASK-090 returns the pregame prediction, so the three panels show it under the frozen Number. For a game with a prediction and no line (Furman @ Clemson), the distribution draws no market line and no cover split. A game with no prediction shows none of the three panels. The plan confirms these rules with the owner, since the boards don't draw them.
+- **Pattern to copy:** TASK-091's Game Detail files and its Recharts chart; `web/components/` for tokens-only colours.
+
+## Acceptance criteria
+
+- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, Texas vs Oklahoma's Prediction drivers panel draws one neutral (`--chart-5`) bar per driver in the response's order, each with its points and a running total, landing on "Model margin" equal to the response's margin (+1.3 TEX on the fixture). Each label names the teams ("Oklahoma pass offense vs Texas pass defense" style, from the response's resolved sides). Plain English / Show the math switches the explanation text, and the bars don't change.
+- [ ] AC-2: Projected margin draws the response's distribution as a curve with σ printed, the market line marked and the covering side's area shaded. The caption reads "<Team> covers in <n>% of outcomes", with n equal to The Number's cover %. A three-part bar shows the response's outcome split, its parts adding up to 100%.
+- [ ] AC-3: Unit matchup shows one row per input, each team's offense against the other's defense as percentile bars with ordinal labels (e.g. "TEX offense 96th"), from the response.
+- [ ] AC-4: The manual adjustment control is drawn disabled with "Coming later": not focusable as an action, `aria-disabled`, and it changes nothing.
+- [ ] AC-5: Purdue @ Ohio State (live) and UNLV @ Boise State (final) show the three panels from the pregame prediction. Furman @ Clemson shows drivers and unit matchup, with a curve but no market line or cover split. A game with no prediction shows none of the three (component tests).
+- [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `web/e2e/game-detail.spec.ts` checks AC-1's landing value at 390 and 1440. Both Game Detail Lighthouse routes are within budget, or the raised budget's reason is in `docs/02-architecture.md` › Performance checks.
+
+## Out of scope
+
+- The Number, line movement and the status band (TASK-091).
+- A working manual adjustment (F-13, M10).
+- Weather, head-to-head and recent form.
+- The model profile behind each unit (F-55, M21).
+
+## Files likely touched
+
+- `web/app/games/[id]/drivers.tsx`, `margin-distribution.tsx`, `unit-matchup.tsx`, `manual-adjustment.tsx` — new
+- `web/app/games/[id]/drivers.test.tsx`, `margin-distribution.test.tsx`, `unit-matchup.test.tsx` — new
+- `web/app/games/[id]/page.tsx` — the panels under The Number
+- `web/lib/game.ts`, `web/lib/game.test.ts` — running totals, labels, ordinals
+- `web/e2e/game-detail.spec.ts` — AC-1's landing value
+- `scripts/perf/budget.json`, `docs/02-architecture.md` › Performance checks — only if a budget must rise
+
+## Verification
+
+- Automated: `pnpm --dir web exec vitest run lib/game.test.ts app/games` and `pnpm --dir web exec playwright test e2e/game-detail.spec.ts` pass.
+- Manual (ui-verifier, at 390, 768 and 1440 against `05-game-detail-desktop.png` and `06-game-detail-mobile.png`): open Texas vs Oklahoma → expected: the waterfall lands on the model margin; the curve's caption matches The Number's cover %; toggle Show the math → expected: the text changes, the bars don't.
+
+## Follow-ups
+
+_Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
+
+## Plan
+
+_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+
+## Review log
+
+_Filled by /implement-task. One line per round._
+
+## Blocked
+
+_Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
+
+## Metrics
+
+- Verify rounds:
+- Review rounds:
+- First-pass AC FAILs:
+- Plan revisions after approval:
