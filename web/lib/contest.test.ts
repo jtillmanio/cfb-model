@@ -795,6 +795,31 @@ describe("TASK-082 AC-4: a locked game in progress reads live, and its pick is n
     expect(liveRow(game, [], 1, [nfl, game, weekGames("sat").find((g) => g.id === 5)!])!.stand).toBeNull();
   });
 
+  it("never counts a game with an FCS team: the model doesn't pick it (D-047), so it can't push a pick out", () => {
+    // Texas's 64% beats OSU's 60%, but with an FCS opponent it is out of the model's picks, so OSU
+    // is still the model's 1st game and inside a top 1.
+    const tex = weekGames("sat").find((g) => g.id === 5)!;
+    const fcs = { ...tex, away: { ...tex.away, division: "fcs" } };
+    expect(liveRow(osu(), [], 1, [fcs, osu()])!.stand?.head).toBe("Behind by 6");
+    expect(liveRow(osu(), [], 1, [tex, osu()])!.stand).toBeNull(); // the same game against an FBS team does
+  });
+
+  it("draws no model pick state on a live game with an FCS team and no entry", () => {
+    const game = osu({ away: { ...osu().away, division: "fcs" } });
+    expect(liveRow(game, [], 4, [game])!.stand).toBeNull();
+    expect(liveRow(game, [entry("home")], 4, [game])!.stand?.head).toBe("Behind by 6"); // your entry still reads
+  });
+
+  it("breaks an exact tie as D-174 does: the earlier kickoff, then the lower game id", () => {
+    const early = osu();
+    const late = { ...osu({ id: 99 }), locks_at: at(NOW.sat) };
+    expect(liveRow(early, [], 1, [early, late])!.stand?.head).toBe("Behind by 6");
+    expect(liveRow(late, [], 1, [early, late])!.stand).toBeNull();
+    const same = { ...osu({ id: 99 }), locks_at: early.locks_at };
+    expect(liveRow(early, [], 1, [early, same])!.stand?.head).toBe("Behind by 6"); // id 2 before 99
+    expect(liveRow(same, [], 1, [early, same])!.stand).toBeNull();
+  });
+
   it("your entry wins over the model's side", () => {
     expect(liveRow(osu(), [entry("away")], 2, WEEK)!.stand?.head).toBe("Covering");
   });

@@ -720,22 +720,30 @@ export type LiveRow = {
   stand: { head: string; needs: string | null; tone: "pos" | "neg" | "muted" } | null;
 };
 
+/** Whether the model may pick the game: it has a model and both teams are FBS (D-047); a team with no division isn't (`_pickable`, `api/contest.py`). */
+function pickable(game: ContestGame): game is ContestGame & { model: NonNullable<ContestGame["model"]> } {
+  return game.model !== null && game.home.division === "fbs" && game.away.division === "fbs";
+}
+
 /**
- * Whether the model would pick the game: fewer than `picks` games with a model rank above it, by
- * D-174's order (cover probability, then edge size). Only games with a model count: an NFL row's
- * `rank` is on its market-implied %, so `rank <= picks` would miss a model pick behind one. A
- * locked game's `top_n` is always false (it left the open ranking, D-095), so this is the page's
- * ranking now, which can differ from the top N `contest_results` fixed at the week's first
- * kickoff (D-171).
+ * Whether the model would pick the game: it may pick it (`pickable`), and fewer than `picks`
+ * pickable games rank above it by D-174's order (cover probability, then edge size, then kickoff,
+ * then game). Only pickable games count: an NFL row's `rank` is on its market-implied %, and an
+ * FBS-vs-FCS game carries a model but is kept out of the top N (D-047), so `rank <= picks` would
+ * miss a model pick behind either. A locked game's `top_n` is always false (it left the open
+ * ranking, D-095), so this is the page's ranking now, which can differ from the top N
+ * `contest_results` fixed at the week's first kickoff (D-171).
  */
 function modelWouldPick(game: ContestGame, games: readonly ContestGame[], picks: number): boolean {
-  if (game.model === null) return false;
-  const { cover_prob: prob, edge } = game.model;
-  const above = games.filter((g) => {
-    if (g.id === game.id || g.model === null) return false;
-    return g.model.cover_prob > prob || (g.model.cover_prob === prob && Math.abs(g.model.edge) > Math.abs(edge));
-  });
-  return above.length < picks;
+  if (!pickable(game)) return false;
+  const above = (g: ContestGame & { model: NonNullable<ContestGame["model"]> }): boolean => {
+    const [a, b] = [g.model, game.model];
+    if (a.cover_prob !== b.cover_prob) return a.cover_prob > b.cover_prob;
+    if (Math.abs(a.edge) !== Math.abs(b.edge)) return Math.abs(a.edge) > Math.abs(b.edge);
+    if (g.locks_at !== game.locks_at) return Date.parse(g.locks_at) < Date.parse(game.locks_at);
+    return String(g.id) < String(game.id);
+  };
+  return games.filter((g) => g.id !== game.id && pickable(g) && above(g)).length < picks;
 }
 
 /**

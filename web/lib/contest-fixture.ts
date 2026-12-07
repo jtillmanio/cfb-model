@@ -7,8 +7,9 @@ import type { ContestGame, ContestPage, ContestRules } from "./contest";
 type Team = ContestGame["home"];
 
 let nextTeam = 1;
-function team(school: string, abbreviation: string, rank: number | null = null): Team {
-  return { id: nextTeam++, school, abbreviation, color: "#336699", logo_url: null, rank, division: null };
+// College teams are FBS (the model may pick a game only between two, D-047); an NFL team has no division.
+function team(school: string, abbreviation: string, rank: number | null = null, division: string | null = "fbs"): Team {
+  return { id: nextTeam++, school, abbreviation, color: "#336699", logo_url: null, rank, division };
 }
 
 const T = {
@@ -24,14 +25,14 @@ const T = {
   OU: team("Oklahoma", "OU", 4),
   COLO: team("Colorado", "COLO"),
   BYU: team("BYU", "BYU", 20),
-  BUF: team("Buffalo", "BUF"),
-  NYJ: team("NY Jets", "NYJ"),
-  HOU: team("Houston", "HOU"),
-  JAX: team("Jacksonville", "JAX"),
-  KC: team("Kansas City", "KC"),
-  BAL: team("Baltimore", "BAL"),
-  NYG: team("NY Giants", "NYG"),
-  PHI: team("Philadelphia", "PHI"),
+  BUF: team("Buffalo", "BUF", null, null),
+  NYJ: team("NY Jets", "NYJ", null, null),
+  HOU: team("Houston", "HOU", null, null),
+  JAX: team("Jacksonville", "JAX", null, null),
+  KC: team("Kansas City", "KC", null, null),
+  BAL: team("Baltimore", "BAL", null, null),
+  NYG: team("NY Giants", "NYG", null, null),
+  PHI: team("Philadelphia", "PHI", null, null),
 };
 
 /** Minutes from Thu 2026-10-08 00:00 ET, the design's clock, as an ISO instant. */
