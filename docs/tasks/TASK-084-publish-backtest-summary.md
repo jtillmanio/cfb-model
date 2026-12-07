@@ -1,7 +1,7 @@
 ---
 id: TASK-084
 title: Publish a version's backtest summary to model_runs
-status: In progress
+status: Review
 depends_on: []
 size: M
 model: opus
@@ -32,11 +32,11 @@ A version's backtest results (validation and holdout records, accuracy against t
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given a finished backtest directory on the two-season lake fixture, the publish command inserts one `model_runs` row for the named version with `run_type` `backtest`, `status` `succeeded`, `as_of` NULL and `metrics` holding: the backtest's id and spec hash; validation (seasons, picks, W-L-P, win %, ROI); holdout when the directory has a holdout run, else null; accuracy (MAE and the closing line's MAE); pick buckets; calibration bins (predicted, hit rate, count); and each gate's status (`pass`, `fail` or `n/a`). Every number equals what `metrics.compute` gives for that directory (a test compares them field by field).
-- [ ] AC-2: The summary is a pydantic model in `engine.core`. A row it writes validates against it, and loading `api.main` still imports no numpy, duckdb or pyarrow (`python/api/tests/test_bundle.py` passes).
-- [ ] AC-3: Publishing the same backtest for the same version a second time inserts nothing and says it's already published. A directory whose spec hash doesn't match the version's stored spec is refused with both hashes named, unless the plan gate settles open question 1 another way (written into this AC at approval).
-- [ ] AC-4: On the seeded test DB, the fixture's v1.0 backtest row validates against the same model, keeps §7's numbers (54.1%, 1,184 picks; 53.2%, 263 picks; MAE 12.9 vs 12.6; the 65%+ bin at 59.6%), and its calibration gate reads `fail`. A test asserts all of these, and every existing pytest that reads the fixture registry still passes.
-- [ ] AC-5: `docs/03-data-model.md` › Models & outputs documents `metrics`' shape for a backtest run. The way the shown version's summary reaches production (open question 2) is either built and tested on the branch, or written as an Owner checklist item with the exact command.
+- [x] AC-1: Given a finished backtest directory on the two-season lake fixture, the publish command inserts one `model_runs` row for the named version with `run_type` `backtest`, `status` `succeeded`, `as_of` NULL and `metrics` holding: the backtest's id and spec hash; validation (seasons, picks, W-L-P, win %, ROI); holdout when the directory has a holdout run, else null; accuracy (MAE and the closing line's MAE); pick buckets; calibration bins (predicted, hit rate, count); and each gate's status (`pass`, `fail` or `n/a`). Every number equals what `metrics.compute` gives for that directory (a test compares them field by field).
+- [x] AC-2: The summary is a pydantic model in `engine.core`. A row it writes validates against it, and loading `api.main` still imports no numpy, duckdb or pyarrow (`python/api/tests/test_bundle.py` passes).
+- [x] AC-3: Publishing the same backtest for the same version a second time inserts nothing and says it's already published. A directory whose spec hash doesn't match the version's stored spec is refused with both hashes named, unless the plan gate settles open question 1 another way (written into this AC at approval).
+- [x] AC-4: On the seeded test DB, the fixture's v1.0 backtest row validates against the same model, keeps §7's numbers (54.1%, 1,184 picks; 53.2%, 263 picks; MAE 12.9 vs 12.6; the 65%+ bin at 59.6%), and its calibration gate reads `fail`. A test asserts all of these, and every existing pytest that reads the fixture registry still passes.
+- [x] AC-5: `docs/03-data-model.md` › Models & outputs documents `metrics`' shape for a backtest run. The way the shown version's summary reaches production (open question 2) is either built and tested on the branch, or written as an Owner checklist item with the exact command.
 
 ## Out of scope
 
@@ -66,7 +66,11 @@ A version's backtest results (validation and holdout records, accuracy against t
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- TASK-085 and TASK-088 read the summary: `engine.core.BacktestSummary`, the gate keyed `calibration`, from the version's newest succeeded `backtest` run (approved at plan) → to place: a note in each task's Context.
+- TASK-085 and TASK-088 read the summary: `engine.core.BacktestSummary`, the gate keyed `calibration`, from the version's newest succeeded `backtest` run; TASK-085's note adds that on v1's real run the failing bin is 55–57.5% (142 games), not the fixture's 62.5%, and TASK-088's that v1.1's holdout is null (approved at plan) → docs/tasks/TASK-085-picks-endpoint.md § Context; docs/tasks/TASK-088-performance-endpoint.md § Context
+- The summary's shape, the publish command and v1.1's own validation run, decided at the plan gate → docs/decisions.md § D-189
+- Publishing v1.1's summary to production (run its 2016–2023 validation backtest, then `engine publish-backtest … --target live`) is the owner's → docs/owner-checklist.md § Actions
+- `web/e2e/contest.spec.ts:405` (TASK-081 AC-2, AC-3, desktop) is flaky: a tier row's model cell sometimes has no bounding box (2 of 3 runs on 2026-12-07); this branch changes no web, API or view code → docs/tasks/TASK-087-best-lines-and-uncalibrated-label.md § Context
+- A local test DB seeded before this branch raises `FixtureDrift` until rebuilt → not tracked: the error says how (drop and recreate the schema, `db:migrate:test`, `db:seed`), and CI's test DB is fresh each run
 
 ## Plan
 
@@ -95,7 +99,7 @@ Approved 2026-12-07. **Open questions, settled at the plan gate:** (1) v1.1 gets
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+- Verify R1 PASS (pytest 1235, e2e 112) → R2 after the review fixes: typecheck, lint, db:check, test (pytest 1237), build PASS; e2e 1 FAIL, `contest.spec.ts:405` desktop, a pre-existing flake (2 of 3 with `--repeat-each=3`; no web, API or view code changed) | Audit R1 PASS (optional AC-4 note addressed: the gate is recomputed from the stored bins) | Spec R1 APPROVE (place the follow-ups; no CLI success test → added) | Schema R1 APPROVE (2 MINOR: READ COMMITTED pinned, lock namespaced → fixed with a failing-first test) | Manual: v1's real validation and holdout runs published to the test DB in a rolled-back transaction gave D-144's numbers (630-528-19, 54.4%, MAE 13.05 vs 12.43; holdout 86-96-3, 47.3%; calibration and holdout `fail`), and a second publish wrote nothing
 
 ## Blocked
 
@@ -103,7 +107,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2 (R1 PASS; R2 PASS but for one pre-existing e2e flake)
+- Review rounds: 1 (spec), 1 (schema); audit 1
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 0
