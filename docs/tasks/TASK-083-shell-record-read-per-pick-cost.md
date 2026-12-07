@@ -1,7 +1,7 @@
 ---
 id: TASK-083
 title: Read the shell's season record without grading each pick separately
-status: In progress
+status: Review
 depends_on: []
 size: S
 model: sonnet
@@ -29,10 +29,10 @@ Every screen's first API statement, the shell's, returns the season record witho
 
 Each item names an observable result and an expected value or state. A Draft task's criteria are the owner's to refine when promoting it to Ready.
 
-- [ ] AC-1: On the fixture database, the `shell` statement's `record` block returns the same wins, losses, pushes, win %, units and average CLV as before the change (a pytest on `api/shell.py` against values read from `model_record` directly).
-- [ ] AC-2: The `shell` statement's `EXPLAIN` reads `game_market` only for each graded pick's own game: every `games` scan `game_market` makes has an index condition on the pick's `game_id`, never a read of every game, with sequential scans and nested loops priced out so the result doesn't depend on table statistics (a pytest, as D-185's test). *(Rewritten at plan, owner-approved: the old wording forbade any per-pick read of `game_market`, which its per-game laterals make unavoidable; the defect is each pick reading every game.)*
-- [ ] AC-3: Every screen's wave still runs in one wave within its query budget (each screen's existing wave and budget tests pass unchanged).
-- [ ] AC-4: The `shell` statement's record grades only the newest week's to-date row: in `EXPLAIN ANALYZE` on the fixture, its `model_record` read returns 1 row, not one per week (a pytest on row counts, never timings). *(Added at plan, owner-approved.)*
+- [x] AC-1: On the fixture database, the `shell` statement's `record` block returns the same wins, losses, pushes, win %, units and average CLV as before the change (a pytest on `api/shell.py` against values read from `model_record` directly).
+- [x] AC-2: The `shell` statement's `EXPLAIN` reads `game_market` only for each graded pick's own game: every `games` scan `game_market` makes has an index condition on the pick's `game_id`, never a read of every game, with sequential scans and nested loops priced out so the result doesn't depend on table statistics (a pytest, as D-185's test). *(Rewritten at plan, owner-approved: the old wording forbade any per-pick read of `game_market`, which its per-game laterals make unavoidable; the defect is each pick reading every game.)*
+- [x] AC-3: Every screen's wave still runs in one wave within its query budget (each screen's existing wave and budget tests pass unchanged).
+- [x] AC-4: The `shell` statement's record grades only the newest week's to-date row: in `EXPLAIN ANALYZE` on the fixture, its `model_record` read returns 1 row, not one per week (a pytest on row counts, never timings). *(Added at plan, owner-approved.)*
 
 ## Out of scope
 
@@ -47,14 +47,14 @@ Each item names an observable result and an expected value or state. A Draft tas
 
 ## Verification
 
-- Automated: `uv --directory python run pytest api/tests db/tests/test_model_record.py` passes, and the shell's plan has no per-pick node.
+- Automated: `uv --directory python run pytest api/tests db/tests/test_model_record.py` passes; every `games` scan under `game_market`'s laterals in the shell's plan has an index condition on the pick's `game_id`, and `model_record`'s read returns 1 row (AC-2, AC-4; reworded at close-out to match AC-2 as rewritten at plan).
 - Manual: `GET /api/py/contest` on the test DB at the fixture clock → expected: the shell block's record is unchanged, and the call is no longer dominated by the shell statement (compare each statement's time as TASK-081 did).
 
 ## Follow-ups
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- `080_current_contest_lines` and `090_contest_results` join `game_market` the same plain way; fast today (under 50 ms, TASK-081) but could misplan the same way as the tables grow → docs/decisions.md § the new D-### (its "revisit when" column) (approved at plan)
+- `080_current_contest_lines` and `090_contest_results` join `game_market` the same plain way; fast today (under 50 ms, TASK-081) but could misplan the same way as the tables grow → docs/decisions.md § D-188 (its "revisit when" column) (approved at plan)
 
 ## Plan
 
@@ -87,7 +87,7 @@ _Work noticed during this task and deliberately left out. Each bullet ends `→ 
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 PASS | Audit R1 PASS | Spec R1 APPROVE | Schema R1 APPROVE (2 MINOR: `newest` read twice in `record`, a no-op `ORDER BY … LIMIT 1`; left as is)
 
 ## Blocked
 
@@ -95,7 +95,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 1
+- Review rounds: 1
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 0
