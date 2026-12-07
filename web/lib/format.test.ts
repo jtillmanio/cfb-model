@@ -8,6 +8,8 @@ import {
   formatEdge,
   formatFinal,
   formatGameClock,
+  formatLiveClock,
+  formatLiveLine,
   formatKickoff,
   formatLineNumber,
   formatLiveScore,
@@ -206,6 +208,56 @@ describe("live and final", () => {
 
   it("prints the final", () => {
     expect(formatFinal("UNLV", 24, "BSU", 31)).toBe("Final · UNLV 24, BSU 31");
+  });
+});
+
+describe("formatLiveClock: CFBD's clock string and period as the status cell reads them (TASK-082, D-178)", () => {
+  it("reads MM:SS and drops the leading zero", () => {
+    expect(formatLiveClock(3, "09:12")).toBe("Q3 9:12");
+    expect(formatLiveClock(1, "15:00")).toBe("Q1 15:00");
+    expect(formatLiveClock(4, "00:05")).toBe("Q4 0:05");
+  });
+
+  it("reads H:MM:SS as minutes", () => {
+    expect(formatLiveClock(2, "0:09:12")).toBe("Q2 9:12");
+  });
+
+  it("shows overtime with no clock, since college overtime is untimed", () => {
+    expect(formatLiveClock(5, "00:00")).toBe("OT");
+    expect(formatLiveClock(5, null)).toBe("OT");
+    expect(formatLiveClock(6, "")).toBe("2OT");
+    expect(formatLiveClock(8, null)).toBe("4OT");
+  });
+
+  it("shows a clock it can't read as given", () => {
+    expect(formatLiveClock(3, "halftime")).toBe("Q3 halftime");
+    expect(formatLiveClock(3, "9:7")).toBe("Q3 9:7");
+  });
+
+  it("shows the period alone when the clock is missing, and nothing without a period", () => {
+    expect(formatLiveClock(3, null)).toBe("Q3");
+    expect(formatLiveClock(null, "09:12")).toBeNull();
+    expect(formatLiveClock(null, null)).toBeNull();
+  });
+});
+
+describe("formatLiveLine: the design's live row (design/sample-data.md § 1)", () => {
+  it("puts the leader first", () => {
+    expect(formatLiveLine("PUR", 3, "OSU", 24, 3, "09:12")).toBe("Live: OSU 24, PUR 3 · Q3 9:12");
+    expect(formatLiveLine("IOWA", 10, "WIS", 7, 2, "02:41")).toBe("Live: IOWA 10, WIS 7 · Q2 2:41");
+  });
+
+  it("puts the away team first on a tie", () => {
+    expect(formatLiveLine("PUR", 7, "OSU", 7, 2, "00:30")).toBe("Live: PUR 7, OSU 7 · Q2 0:30");
+  });
+
+  it("reads overtime without a clock", () => {
+    expect(formatLiveLine("PUR", 31, "OSU", 34, 5, null)).toBe("Live: OSU 34, PUR 31 · OT");
+    expect(formatLiveLine("PUR", 34, "OSU", 34, 6, null)).toBe("Live: PUR 34, OSU 34 · 2OT");
+  });
+
+  it("is plain Live with no period", () => {
+    expect(formatLiveLine("PUR", 3, "OSU", 24, null, null)).toBe("Live");
   });
 });
 

@@ -221,6 +221,21 @@ def test_an_edge_against_the_current_line_not_the_one_picked_at(
 # AC-3
 
 
+def test_a_live_game_carries_its_period_and_clock(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch
+):
+    """AC-1: CFBD's clock string passes through as given (D-178); only live games have one."""
+    body = _get(client, make_token, monkeypatch)
+
+    osu = _game(body, "PUR", "OSU")
+    assert (osu["period"], osu["clock"]) == (3, "09:12")
+    wis = _game(body, "IOWA", "WIS")
+    assert (wis["period"], wis["clock"]) == (2, "02:41")
+    for away, home in (("UNLV", "BSU"), ("FUR", "CLEM")):  # a final and a scheduled game
+        game = _game(body, away, home)
+        assert (game["period"], game["clock"]) == (None, None)
+
+
 def test_row_states_come_back_as_data(
     client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch
 ):

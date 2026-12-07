@@ -42,12 +42,12 @@
         {"kind": "snapshot", "captured_at": "2026-10-04T10:00:00Z", "spread_home": -9.5},
         {"kind": "snapshot", "captured_at": "2026-10-09T01:02:00Z", "spread_home": -10}
       ] },
-    { "source_id": "2026-w6-pur-osu", "game_date": "2026-10-10", "kickoff_at": "2026-10-10T16:00:00Z", "neutral_site": false, "conference_game": true, "venue": null, "away": "pur", "home": "osu", "away_points": 3, "home_points": 24, "status": "in_progress", "lines": [
+    { "source_id": "2026-w6-pur-osu", "game_date": "2026-10-10", "kickoff_at": "2026-10-10T16:00:00Z", "neutral_site": false, "conference_game": true, "venue": null, "away": "pur", "home": "osu", "away_points": 3, "home_points": 24, "status": "in_progress", "period": 3, "clock": "09:12", "lines": [
         {"kind": "opening", "captured_at": null, "spread_home": -28},
         {"kind": "snapshot", "captured_at": "2026-10-04T10:00:00Z", "spread_home": -28},
         {"kind": "snapshot", "captured_at": "2026-10-09T01:02:00Z", "spread_home": -27.5}
       ] },
-    { "source_id": "2026-w6-iowa-wis", "game_date": "2026-10-10", "kickoff_at": "2026-10-10T16:00:00Z", "neutral_site": false, "conference_game": true, "venue": null, "away": "iowa", "home": "wis", "away_points": 10, "home_points": 7, "status": "in_progress", "lines": [
+    { "source_id": "2026-w6-iowa-wis", "game_date": "2026-10-10", "kickoff_at": "2026-10-10T16:00:00Z", "neutral_site": false, "conference_game": true, "venue": null, "away": "iowa", "home": "wis", "away_points": 10, "home_points": 7, "status": "in_progress", "period": 2, "clock": "02:41", "lines": [
         {"kind": "opening", "captured_at": null, "spread_home": -2.5},
         {"kind": "snapshot", "captured_at": "2026-10-04T10:00:00Z", "spread_home": -2.5},
         {"kind": "snapshot", "captured_at": "2026-10-06T15:20:00Z", "spread_home": -1.5},

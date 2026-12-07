@@ -449,6 +449,23 @@ def test_a_game_off_the_slate_is_404(
 # AC-4
 
 
+def test_a_live_game_carries_its_period_and_clock(
+    client: TestClient,
+    make_token: MakeToken,
+    monkeypatch: pytest.MonkeyPatch,
+    contest_id: int,
+    games: dict[str, int],
+):
+    """AC-2: the slate's games carry the same two fields as /slate's (D-178)."""
+    rows = _by_source(_get(client, make_token, monkeypatch, contest_id), games)
+    osu = rows["2026-w6-pur-osu"]
+    assert osu["status"] == "in_progress"
+    assert (osu["period"], osu["clock"]) == (3, "09:12")
+    for source in ("2026-w6-tex-ou", "2026-w6-unlv-bsu"):  # a scheduled and a final game
+        assert rows[source]["status"] in ("scheduled", "final")
+        assert (rows[source]["period"], rows[source]["clock"]) == (None, None)
+
+
 def test_the_locked_game_is_marked_and_the_rest_stay_open(
     client: TestClient,
     make_token: MakeToken,

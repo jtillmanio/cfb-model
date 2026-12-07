@@ -317,6 +317,8 @@ export interface components {
             away: components["schemas"]["SlateTeamOut"];
             /** Away Points */
             away_points: number | null;
+            /** Clock */
+            clock: string | null;
             /**
              * Contest Captured At
              * Format: date-time
@@ -357,6 +359,8 @@ export interface components {
             next_best: boolean;
             /** No Model */
             no_model: boolean;
+            /** Period */
+            period: number | null;
             /** Rank */
             rank: number;
             /** Sport Id */
@@ -800,6 +804,8 @@ export interface components {
             away: components["schemas"]["SlateTeamOut"];
             /** Away Points */
             away_points: number | null;
+            /** Clock */
+            clock: string | null;
             /** Cover */
             cover: ("home" | "away" | "push") | null;
             /**
@@ -818,6 +824,8 @@ export interface components {
             model: components["schemas"]["SlateModelOut"] | null;
             /** Neutral Site */
             neutral_site: boolean;
+            /** Period */
+            period: number | null;
             pick: components["schemas"]["SlatePickOut"] | null;
             /**
              * Status

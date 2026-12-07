@@ -248,3 +248,42 @@ describe("TASK-081 AC-3: the tier badge and 'under <threshold>'", () => {
     expect(under(7)).toBeNull();
   });
 });
+
+describe("TASK-082 AC-4: a locked game in progress draws its clock, score and pick state", () => {
+  // Purdue @ Ohio State at Sat 2:15 PM: locked, 3 to 24 in Q3 with 9:12 left, against OSU −27.
+  const live = (): ContestGame[] =>
+    weekGames("sat").map((g) =>
+      g.id === 2
+        ? { ...g, status: "in_progress" as const, period: 3, clock: "09:12", away_points: 3, home_points: 24, rank: 3 }
+        : g,
+    );
+  const mine: ContestEntry = {
+    id: 1,
+    game_id: 2,
+    side: "home",
+    contest_line_id: 102,
+    line: -27,
+    created_at: "2026-10-08T22:00:00-04:00",
+  };
+
+  it("reads the clock and score on the board's strip, with the full line as its accessible text", () => {
+    renderSlate(live(), [mine], vi.fn(), { now: weekPage("sat").now, minEdgePts: 2.5 });
+    const strip = row(2).querySelector<HTMLElement>("[data-slot=live-row]")!;
+    expect(strip.querySelector("[data-slot=live-clock]")?.textContent).toBe("Q3 9:12 · OSU 24, PUR 3");
+    expect(strip.querySelector("[data-slot=live-line]")?.textContent).toBe("Live: OSU 24, PUR 3 · Q3 9:12");
+  });
+
+  it("says a pick that's behind is behind, and what it needs, never lost", () => {
+    renderSlate(live(), [mine], vi.fn(), { now: weekPage("sat").now, minEdgePts: 2.5 });
+    const stand = row(2).querySelector<HTMLElement>("[data-slot=live-stand]")!;
+    expect(stand.textContent).toBe("Behind by 6needs 28+");
+    expect(stand.dataset.tone).toBe("neg");
+    expect(row(2).textContent).not.toMatch(/lost/i);
+  });
+
+  it("draws no strip on a game that isn't live", () => {
+    renderSlate(live(), [mine], vi.fn(), { now: weekPage("sat").now, minEdgePts: 2.5 });
+    expect(row(1).querySelector("[data-slot=live-row]")).toBeNull(); // UNLV: locked, no period
+    expect(document.querySelectorAll("[data-slot=live-row]")).toHaveLength(1);
+  });
+});

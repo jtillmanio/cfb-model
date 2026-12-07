@@ -25,6 +25,7 @@ import {
   rulesLine,
   teamName,
   weekSource,
+  type ContestEntry,
   type ContestGame,
   applyTap,
   copyText,
@@ -35,6 +36,7 @@ import {
   filterGames,
   impliedText,
   lineChip,
+  liveRow,
   locksIn,
   locksSoon,
   nextBestText,
@@ -708,5 +710,129 @@ describe("TASK-081 AC-3: an edge clears the pick threshold at or above it", () =
   it("is false with no threshold or no model", () => {
     expect(edgeClears(game(5), null)).toBe(false);
     expect(edgeClears(game(7), 0)).toBe(false); // an NFL game has no model
+  });
+});
+
+describe("TASK-082 AC-4: a locked game in progress reads live, and its pick is never lost", () => {
+  // Purdue @ Ohio State at Sat 2:15 PM: locked, in progress, 3 to 24 in Q3 with 9:12 left. The
+  // contest line is OSU −27, so Ohio State is behind it by 6 and needs to win by 28+.
+  const WEEK = weekGames("sat");
+  const osu = (over: Partial<ContestGame> = {}): ContestGame => ({
+    ...weekGames("sat").find((g) => g.id === 2)!,
+    status: "in_progress",
+    period: 3,
+    clock: "09:12",
+    away_points: 3,
+    home_points: 24,
+    rank: 3,
+    ...over,
+  });
+  const entry = (side: "home" | "away", line = -27): ContestEntry => ({
+    id: 1,
+    game_id: 2,
+    side,
+    contest_line_id: 102,
+    line,
+    created_at: at(NOW.thu),
+  });
+
+  it("shows the clock and the score leader first, and the design's full line", () => {
+    const row = liveRow(osu(), [entry("home")], 4, WEEK)!;
+    expect(row.clock).toBe("Q3 9:12");
+    expect(row.score).toBe("OSU 24, PUR 3");
+    expect(row.line).toBe("Live: OSU 24, PUR 3 · Q3 9:12");
+  });
+
+  it("a pick that's behind reads Behind by 6 and what it needs, never lost", () => {
+    const row = liveRow(osu(), [entry("home")], 4, WEEK)!;
+    expect(row.stand).toEqual({ head: "Behind by 6", needs: "needs 28+", tone: "neg" });
+    expect(JSON.stringify(row)).not.toMatch(/lost/i);
+  });
+
+  it("a half-point line is behind by a half point", () => {
+    expect(liveRow(osu(), [entry("home", -27.5)], 4, WEEK)!.stand?.head).toBe("Behind by 6.5");
+  });
+
+  it("covering, and on the number", () => {
+    expect(liveRow(osu({ home_points: 40 }), [entry("home")], 4, WEEK)!.stand).toEqual({
+      head: "Covering",
+      needs: null,
+      tone: "pos",
+    });
+    expect(liveRow(osu({ home_points: 30 }), [entry("home")], 4, WEEK)!.stand).toEqual({
+      head: "On the number",
+      needs: null,
+      tone: "muted",
+    });
+  });
+
+  it("the underdog side: covering while it stays inside the line, else behind with nothing to need", () => {
+    expect(liveRow(osu(), [entry("away")], 4, WEEK)!.stand?.head).toBe("Covering");
+    expect(liveRow(osu({ home_points: 50 }), [entry("away")], 4, WEEK)!.stand).toEqual({
+      head: "Behind by 20",
+      needs: null,
+      tone: "neg",
+    });
+  });
+
+  it("with no entry, the model's side when it is one of the model's top N games (D-174)", () => {
+    // OSU's 60% has two model games above it (TEX 64, MISS 61); with N = 2 it is third, so out.
+    expect(liveRow(osu(), [], 4, WEEK)!.stand?.head).toBe("Behind by 6");
+    expect(liveRow(osu(), [], 3, WEEK)!.stand?.head).toBe("Behind by 6");
+    expect(liveRow(osu(), [], 2, WEEK)!.stand).toBeNull();
+  });
+
+  it("counts only games with a model: an NFL row ranked above doesn't push it out of the top N", () => {
+    // The NFL row ranks 1st on its market-implied 90%, so OSU's `rank` is 2; it has no model, so
+    // OSU is still the model's 1st game and inside a top 1.
+    const nfl = {
+      ...weekGames("sat").find((g) => g.id === 7)!,
+      rank: 1,
+      market_gap: { points: 3, side: "away" as const, implied_prob: 0.9 },
+    };
+    const game = osu({ rank: 2 });
+    expect(liveRow(game, [], 1, [nfl, game])!.stand?.head).toBe("Behind by 6");
+    expect(liveRow(game, [], 1, [nfl, game, weekGames("sat").find((g) => g.id === 5)!])!.stand).toBeNull();
+  });
+
+  it("never counts a game with an FCS team: the model doesn't pick it (D-047), so it can't push a pick out", () => {
+    // Texas's 64% beats OSU's 60%, but with an FCS opponent it is out of the model's picks, so OSU
+    // is still the model's 1st game and inside a top 1.
+    const tex = weekGames("sat").find((g) => g.id === 5)!;
+    const fcs = { ...tex, away: { ...tex.away, division: "fcs" } };
+    expect(liveRow(osu(), [], 1, [fcs, osu()])!.stand?.head).toBe("Behind by 6");
+    expect(liveRow(osu(), [], 1, [tex, osu()])!.stand).toBeNull(); // the same game against an FBS team does
+  });
+
+  it("draws no model pick state on a live game with an FCS team and no entry", () => {
+    const game = osu({ away: { ...osu().away, division: "fcs" } });
+    expect(liveRow(game, [], 4, [game])!.stand).toBeNull();
+    expect(liveRow(game, [entry("home")], 4, [game])!.stand?.head).toBe("Behind by 6"); // your entry still reads
+  });
+
+  it("breaks an exact tie as D-174 does: the earlier kickoff, then the lower game id", () => {
+    const early = osu();
+    const late = { ...osu({ id: 99 }), locks_at: at(NOW.sat) };
+    expect(liveRow(early, [], 1, [early, late])!.stand?.head).toBe("Behind by 6");
+    expect(liveRow(late, [], 1, [early, late])!.stand).toBeNull();
+    const same = { ...osu({ id: 99 }), locks_at: early.locks_at };
+    expect(liveRow(early, [], 1, [early, same])!.stand?.head).toBe("Behind by 6"); // id 2 before 99
+    expect(liveRow(same, [], 1, [early, same])!.stand).toBeNull();
+  });
+
+  it("your entry wins over the model's side", () => {
+    expect(liveRow(osu(), [entry("away")], 2, WEEK)!.stand?.head).toBe("Covering");
+  });
+
+  it("an overtime game reads OT and no clock", () => {
+    const row = liveRow(osu({ period: 5, clock: null, away_points: 31, home_points: 31 }), [], 4, WEEK)!;
+    expect(row.clock).toBe("OT");
+    expect(row.line).toBe("Live: PUR 31, OSU 31 · OT");
+  });
+
+  it("is nothing for an open game, a final game or a game with no period", () => {
+    expect(liveRow(osu({ locked: false }), [], 4, WEEK)).toBeNull();
+    expect(liveRow(osu({ status: "final" }), [], 4, WEEK)).toBeNull();
+    expect(liveRow(osu({ period: null, clock: null }), [], 4, WEEK)).toBeNull();
   });
 });

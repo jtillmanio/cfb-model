@@ -22,6 +22,8 @@ const GAME: SlateGame = {
   home: { id: 2, school: "Ohio State", abbreviation: "OSU", color: "#BB0000", logo_url: null, division: "fbs", rank: 1 },
   away_points: null,
   home_points: null,
+  period: null,
+  clock: null,
   cover: null,
   market: { opening_spread_home: -28, current_spread_home: -27.5, closing_spread_home: null, snapshots: [] },
   model: { pred_margin: 31.2, home_win_prob: 0.99, edge: 3.7, side: "home", cover_prob: 0.6057 },
@@ -236,5 +238,47 @@ describe("Picks only (AC-3)", () => {
     const rows = [...container.querySelectorAll("a[data-slot=game-row]")];
     expect(rows.map((r) => r.hasAttribute("data-pick"))).toEqual([false, true]);
     expect(container.querySelector("section")?.getAttribute("data-picks")).toBe("1");
+  });
+});
+
+// TASK-082 AC-3: the status cell draws the clock (the boards' phone and desktop layout, and
+// tablet's Live above it) and carries the design's full line as its accessible text.
+describe("a live game's status cell (TASK-082 AC-3)", () => {
+  const LIVE = {
+    ...GAME,
+    status: "in_progress",
+    away_points: 3,
+    home_points: 24,
+    period: 3,
+    clock: "09:12",
+  } as unknown as SlateGame;
+  const cell = (game: SlateGame) => {
+    const { container } = render(<SlateView slate={response({ games: [game] })} />);
+    return container.querySelector("[data-cell=status]")!;
+  };
+
+  it("draws the clock beside the dot and the full line for assistive tech", () => {
+    const status = cell(LIVE);
+    expect(status.querySelector("[data-slot=live-dot]")).not.toBeNull();
+    expect(status.querySelector("[data-slot=live-clock]")?.textContent).toBe("Q3 9:12");
+    expect(status.querySelector("[data-slot=live-line]")?.textContent).toBe("Live: OSU 24, PUR 3 · Q3 9:12");
+  });
+
+  it("reads OT with no clock in overtime", () => {
+    const status = cell({ ...LIVE, period: 5, clock: null, away_points: 31, home_points: 34 } as unknown as SlateGame);
+    expect(status.querySelector("[data-slot=live-clock]")?.textContent).toBe("OT");
+    expect(status.querySelector("[data-slot=live-line]")?.textContent).toBe("Live: OSU 34, PUR 31 · OT");
+  });
+
+  it("falls back to a plain Live with no period, and a final or scheduled game draws no clock", () => {
+    const noPeriod = cell({ ...LIVE, period: null, clock: null } as unknown as SlateGame);
+    expect(noPeriod.textContent).toBe("Live");
+    expect(noPeriod.querySelector("[data-slot=live-clock]")).toBeNull();
+    cleanup();
+    const final = cell({ ...GAME, status: "final", away_points: 3, home_points: 24 } as unknown as SlateGame);
+    expect(final.textContent).toBe("Final");
+    expect(final.querySelector("[data-slot=live-clock]")).toBeNull();
+    cleanup();
+    expect(cell(GAME).querySelector("[data-slot=live-clock]")).toBeNull();
   });
 });

@@ -7,6 +7,8 @@ import {
   formatClockTime,
   formatCoverPct,
   formatLineNumber,
+  formatLiveClock,
+  formatLiveLine,
   formatModelLine,
   formatRecord,
   formatThreshold,
@@ -188,6 +190,11 @@ export type RowView = {
   status: "scheduled" | "live" | "final" | "postponed" | "canceled";
   /** `3:30 PM`, `TBA`, `Live`, `Final`, `Postponed`, `Canceled`. */
   statusLabel: string;
+  /** A live game's `Q3 9:12` (`OT` in overtime); null when it isn't live or has no period (D-178). */
+  liveClock: string | null;
+  /** A live game's `Live: OSU 24, PUR 3 · Q3 9:12`, the status cell's accessible text; null when
+   *  it isn't live. Plain `Live` with no period. */
+  liveLine: string | null;
   /** A neutral site; `city` is null when the venue has none. */
   neutral: { city: string | null } | null;
   away: TeamLine;
@@ -271,18 +278,32 @@ export type LiveCover = {
   needs: number | null;
 };
 
+/**
+ * Where a bet on `side` at `line` (`spread_home`) stands at this score: its state, what a
+ * favourite behind its line needs, and the cushion (points over the number, negative when behind).
+ */
+export function coverStanding(
+  awayPoints: number,
+  homePoints: number,
+  side: "home" | "away",
+  line: number,
+): LiveCover & { cushion: number } {
+  const margin = homePoints - awayPoints;
+  const pickMargin = side === "home" ? margin : -margin;
+  const pickLine = side === "home" ? line : -line;
+  const cushion = pickMargin + pickLine;
+  if (cushion > 0) return { state: "covering", needs: null, cushion };
+  if (cushion === 0) return { state: "push", needs: null, cushion };
+  // A favourite must win by more than its line: the smallest whole margin that covers.
+  return { state: "not_yet", needs: pickLine < 0 ? Math.floor(-pickLine) + 1 : null, cushion };
+}
+
 /** Where a live pick stands against its line right now; null for a game that isn't live or has no pick. */
 export function liveCover(game: SlateGame): LiveCover | null {
   const { pick } = game;
   if (pick === null || game.status !== "in_progress") return null;
-  const margin = (game.home_points ?? 0) - (game.away_points ?? 0);
-  const pickMargin = pick.side === "home" ? margin : -margin;
-  const pickLine = pick.side === "home" ? pick.line : -pick.line;
-  const cushion = pickMargin + pickLine;
-  if (cushion > 0) return { state: "covering", needs: null };
-  if (cushion === 0) return { state: "push", needs: null };
-  // A favourite must win by more than its line: the smallest whole margin that covers.
-  return { state: "not_yet", needs: pickLine < 0 ? Math.floor(-pickLine) + 1 : null };
+  const { state, needs } = coverStanding(game.away_points ?? 0, game.home_points ?? 0, pick.side, pick.line);
+  return { state, needs };
 }
 
 function notesFor(game: SlateGame, abbr: { home: string; away: string }): RowNote[] {
@@ -366,6 +387,18 @@ export function rowView(
     href: `/games/${game.id}`,
     status,
     statusLabel: statusLabel(game, status, zone),
+    liveClock: status === "live" ? formatLiveClock(game.period, game.clock) : null,
+    liveLine:
+      status === "live"
+        ? formatLiveLine(
+            away.abbr,
+            game.away_points ?? 0,
+            home.abbr,
+            game.home_points ?? 0,
+            game.period,
+            game.clock,
+          )
+        : null,
     neutral: game.neutral_site ? { city: game.venue?.city ?? null } : null,
     away,
     home,

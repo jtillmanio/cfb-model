@@ -123,8 +123,13 @@ test.describe("desktop table (AC-2, AC-3, AC-4, AC-5)", () => {
     await expect(unlv.locator("[data-cell=notes]")).toHaveText("No pick · UNLV covered", INNER);
 
     const purdue = game(page, "Purdue", "Ohio State");
-    await expect(purdue.locator("[data-cell=status]")).toHaveText("Live");
+    // The boards draw the clock in the cell; the design's full line is its accessible text.
+    await expect(purdue.locator("[data-slot=live-clock]")).toHaveText("Q3 9:12");
+    await expect(purdue.locator("[data-slot=live-line]")).toHaveText("Live: OSU 24, PUR 3 · Q3 9:12");
     await expect(purdue.locator("[data-slot=live-dot]")).toBeVisible();
+    const iowa = game(page, "Iowa", "Wisconsin");
+    await expect(iowa.locator("[data-slot=live-clock]")).toHaveText("Q2 2:41");
+    await expect(iowa.locator("[data-slot=live-line]")).toHaveText("Live: IOWA 10, WIS 7 · Q2 2:41");
     await expect(purdue.locator("[data-team=away] [data-cell=score]")).toHaveText("3");
     await expect(purdue.locator("[data-team=home] [data-cell=score]")).toHaveText("24");
     await expect(purdue.locator("[data-cell=notes]")).toHaveText("OSU −27.5 · not yet, needs 28+", INNER);

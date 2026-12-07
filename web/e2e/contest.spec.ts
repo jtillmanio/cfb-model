@@ -485,3 +485,28 @@ test.describe("journey 4 at Fri 8:12 PM", () => {
     expect((await read()).entries).toHaveLength(before.entries.length);
   });
 });
+
+// TASK-082 AC-4: the default servers' clock (Sat 2:15 PM ET, playwright.config.ts) is after the
+// 12:00 PM kickoff of Purdue @ Ohio State, which the fixture has in progress, 3 to 24 in Q3 with
+// 9:12 left.
+const SATURDAY_WEB_URL = "http://127.0.0.1:3100";
+
+test.describe("journey 4 at Sat 2:15 PM", () => {
+  test.use({ baseURL: SATURDAY_WEB_URL });
+
+  test("AC-4: Purdue @ Ohio State reads live, and its pick is behind, not lost", async ({ page }) => {
+    await page.goto("/contest");
+    await expect(page.locator("[data-slot=contest-game]")).toHaveCount(10);
+    const osu = slateRow(page, "Ohio State");
+    await expect(osu).toHaveAttribute("data-locked", "");
+    await expect(osu.locator("[data-slot=live-clock]")).toHaveText("Q3 9:12 · OSU 24, PUR 3");
+    await expect(osu.locator("[data-slot=live-line]")).toHaveText("Live: OSU 24, PUR 3 · Q3 9:12");
+    // The model's pre-kickoff pick (OSU, ranked 3rd) against the contest line, OSU −27: 21 up.
+    const stand = osu.locator("[data-slot=live-stand]");
+    await expect(stand).toContainText("Behind by 6");
+    await expect(stand).toContainText("needs 28+");
+    await expect(osu).not.toContainText(/lost/i);
+    // A locked game that isn't live (UNLV @ Boise State: final) draws no strip.
+    await expect(slateRow(page, "Boise State").locator("[data-slot=live-row]")).toHaveCount(0);
+  });
+});

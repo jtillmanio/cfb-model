@@ -139,6 +139,8 @@ class ContestGameOut(BaseModel):
     home: SlateTeamOut
     away_points: int | None
     home_points: int | None
+    period: int | None  # in progress only, as /slate's (TASK-082, D-178)
+    clock: str | None  # CFBD's clock string as given, e.g. "09:12"
     contest_line_id: int
     contest_spread_home: float
     contest_captured_at: datetime
@@ -370,7 +372,7 @@ GAMES_SQL = text(
     )
     SELECT
         g.id, g.sport_id, g.kickoff_at, g.game_date, g.status, g.neutral_site,
-        g.home_points, g.away_points,
+        g.home_points, g.away_points, g.period, g.clock,
         {CUTOFF} AS cutoff,
         {CUTOFF} <= :now AS started,
         l.id AS contest_line_id, l.spread_home AS contest_spread_home,
@@ -687,6 +689,8 @@ def page_from(found: Mapping[str, list[Row[Any]]], now: datetime) -> ContestPage
             "home": slate._team(r, "home"),
             "away_points": r.away_points,
             "home_points": r.home_points,
+            "period": r.period,
+            "clock": r.clock,
             "contest_line_id": r.contest_line_id,
             "contest_spread_home": x.line,
             "contest_captured_at": r.contest_captured_at,

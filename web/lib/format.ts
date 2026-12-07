@@ -241,6 +241,49 @@ export function formatGameClock(period: number, secondsLeft: number): string {
   return `${label} ${minutes}:${seconds}`;
 }
 
+/** Seconds left from CFBD's clock string (`09:12`, `0:09:12`); null for anything else (D-178). */
+function clockSeconds(clock: string): number | null {
+  const match = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(clock.trim());
+  if (match === null) return null;
+  const [, hours, minutes, seconds] = match;
+  return Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds);
+}
+
+/**
+ * The status cell's live text from `games.period` and `games.clock` (CFBD's string as given,
+ * D-178): `Q3 9:12`. Overtime (period 5 and up) is untimed, so `OT`, `2OT` with no clock. A clock
+ * that isn't `MM:SS` or `H:MM:SS` is shown as given; no period gives null.
+ */
+export function formatLiveClock(period: number | null, clock: string | null): string | null {
+  if (period === null) return null;
+  if (period >= 5) return formatGameClock(period, 0).split(" ")[0];
+  const seconds = clock === null ? null : clockSeconds(clock);
+  if (seconds !== null) return formatGameClock(period, seconds);
+  return clock === null || clock.trim() === "" ? `Q${period}` : `Q${period} ${clock.trim()}`;
+}
+
+/** A live score, the leader first and the away team first on a tie: `OSU 24, PUR 3`. */
+export function formatLeaderFirst(away: string, awayPts: number, home: string, homePts: number): string {
+  return homePts > awayPts ? `${home} ${homePts}, ${away} ${awayPts}` : `${away} ${awayPts}, ${home} ${homePts}`;
+}
+
+/**
+ * A live game as the design writes it (design/sample-data.md § 1): `Live: OSU 24, PUR 3 · Q3 9:12`,
+ * the leader first and the away team first on a tie. Plain `Live` with no period.
+ */
+export function formatLiveLine(
+  away: string,
+  awayPts: number,
+  home: string,
+  homePts: number,
+  period: number | null,
+  clock: string | null,
+): string {
+  const when = formatLiveClock(period, clock);
+  if (when === null) return "Live";
+  return `Live: ${formatLeaderFirst(away, awayPts, home, homePts)} · ${when}`;
+}
+
 /** Final score, away team first: `Final · UNLV 24, BSU 31`. */
 export function formatFinal(away: string, awayPts: number, home: string, homePts: number): string {
   return `Final · ${away} ${awayPts}, ${home} ${homePts}`;
