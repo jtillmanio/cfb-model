@@ -15,6 +15,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from db.migrate import alembic_config
 from db.session import make_engine, sqlalchemy_url
+from engine.backtest import metrics as m
 from engine.backtest.harness import spec_hash
 from engine.core import BacktestSummary
 from engine.core.spec import ModelSpec
@@ -384,6 +385,14 @@ def test_v1_0s_backtest_carries_its_metrics_and_weights(db_conn: Connection):
     assert (top.low, top.high, top.hit_rate) == (0.65, None, 0.596)  # 65%+ → 59.6%
     calibration = summary.gate("calibration")
     assert calibration is not None and calibration.status == "fail"  # as v1's real one (D-144)
+    # The stored status is the one D-077's rule gives the stored bins, not just a label.
+    recomputed = m.Calibration(
+        tuple(
+            m.CalibrationBin(b.low, b.high, b.count, b.predicted, b.hit_rate)
+            for b in summary.calibration
+        )
+    ).gate
+    assert (recomputed.status, recomputed.detail) == (calibration.status, calibration.detail)
     # § 8's learned weights.
     assert fitted["home_field"] == 2.3
     assert fitted["inputs"] == {
