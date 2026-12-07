@@ -15,7 +15,7 @@
 -- One plain GROUP BY over the four breakdowns, not GROUPING SETS: Postgres pushes a filter on a
 -- grouping column below a plain GROUP BY only, so a read filtered by version and season applies
 -- them at the picks and games scans, before anything is graded. The weeks come from
--- current_picks and games, so game_market is read once per pick, for the graded rows.
+-- current_picks and games, and pick_outcomes reads each graded row's own game's market (TASK-083).
 CREATE OR REPLACE VIEW model_record AS
 SELECT
     w.model_version_id,

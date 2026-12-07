@@ -22,6 +22,9 @@
 --           lowest; display only (D-077).
 -- The window partition holds game_id and model_version_id, so a read filtered by either is
 -- applied at the picks scan, below the window, and game_market is read for those games alone.
+-- game_market joins through a lateral Postgres can't flatten (OFFSET 0), so each pick reads its
+-- own game's market whatever the table statistics. A plain join was planned as a loop over every
+-- game for every pick, 23,780 market reads for 205 picks (TASK-083, as contest_results, D-185).
 CREATE OR REPLACE VIEW pick_outcomes AS
 SELECT
     p.id AS pick_id,
@@ -101,7 +104,12 @@ FROM (
         )
 ) p
 JOIN games g ON g.id = p.game_id
-JOIN game_market gm ON gm.game_id = p.game_id
+CROSS JOIN LATERAL (
+    SELECT m.closing_spread_home, m.current_spread_home
+    FROM game_market m
+    WHERE m.game_id = p.game_id
+    OFFSET 0
+) gm
 CROSS JOIN LATERAL (
     SELECT
         CASE p.side WHEN 'home' THEN 1 ELSE -1 END AS sign,
