@@ -1,0 +1,86 @@
+---
+id: TASK-089
+title: Build the Performance screen
+status: Ready
+depends_on: [TASK-088]
+size: M
+model: sonnet
+autonomy: unattended
+ui: true
+plan_status: none
+planned_at_commit:
+---
+
+# TASK-089 — Build the Performance screen
+
+## Goal
+
+Performance shows whether the model is working: the live season's record, win % against break-even with its 95% range, units, ROI and CLV; cumulative units by week; win % by edge bucket; a calibration chart of predicted against actual; and breakdowns by tier, week, conference and favorite/underdog. The backtest is shown in its own dashed frame and never mixed into the live numbers.
+
+## Context
+
+- Task list: `docs/08-tasklist.md` › M7 › M7.5. The stub said "split at `/new-task` if over 8 files". This project's M limit is 20 files (`.claude/project/new-task.md`), so it stays one task.
+- Screen: S-08 (`docs/05-ui-design-brief.md` › Screen inventory; › Screens › 6. Performance).
+- Design: `design/handoff/designs/Performance Desktop.dc.html` (`noLive`, `scope` season / all; `compare`, `versionOpen` and `hover` are F-36's and stay undrawn) and `Performance Mobile.dc.html` (`screen` summary / detail, `noLive`, `scope`); board `Picks - Performance.dc.html`; `Pass B - New Screens.dc.html` B9a (mobile detail), B9b (mobile detail, All-time), B9c/B9d (All-time, desktop and mobile); `Pass C2 - Rankings Team Picks Lab.dc.html` C8a/C8c (no live picks yet, desktop and mobile), C8b/C8d (error); light mode `Pass D - Light Mode.dc.html` (D08); skeleton in `Loading States.dc.html`; `Charts.dc.html` for each chart's spec.
+- Reference screenshots: `design/handoff/screenshots/13-performance-desktop.png`, `14-performance-mobile.png`.
+- Product: `docs/01-product.md` › Observable outcomes › F-09 AC-1 to AC-3, F-10 AC-2, F-37 AC-1.
+- Architecture: `docs/02-architecture.md` › Testing strategy (Sat 2026-10-10 2:15 PM ET), › Performance checks (a new top-level screen adds its route and budget).
+- Decisions: D-006 (Recharts), D-068, D-071 (live solid with filled markers; backtest dashed with hollow markers and a label, never summed into live; edge-bucket y-axis starts at 50%), D-077 (pick buckets are display only), D-087 (mobile: "Edge buckets, calibration & breakdowns ›" opens the desktop sections stacked, tables as cards), D-096, D-144.
+- **Data:** TASK-088's `GET /api/py/performance` (live KPIs, units by week, tiers, buckets, breakdowns, and a separate `backtest` object with calibration bins). The sidebar's track-record card already links here (`web/components/shell/sidebar.tsx`).
+- **First Recharts chart (D-006).** Recharts isn't installed yet. Whichever of this task and TASK-091 (Game Detail) lands first adds it with `pnpm add` and records the JS bytes it adds; the other reuses it.
+- **Numbers come from the response.** At the Sat clock the season reads 32-24-1 (Tulane @ Memphis won Thursday), not F-09's 31-24-1 (through week 5). The ACs assert the response's values and the relationships between them.
+- **Pattern to copy:** `web/app/(this-week)/` (page, loading, error, shell), `web/components/data-table.tsx`, `filter-chips.tsx`.
+
+## Acceptance criteria
+
+- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, the KPI tiles show the response's record, win % with a break-even tick at 52.4% and "95% range <low>–<high>%", units, ROI, "Avg CLV <n> pts · vs the closing line" and the number of picks, all through `format.ts`.
+- [ ] AC-2: A dashed "BACKTEST" frame shows "Validation 2016–2023 · 54.1% · 1,184 picks" and "Holdout 2024–2025 · 53.2% · 263 picks" from the response's `backtest`. A component test with different backtest numbers leaves every live tile unchanged, and with `backtest` null the frame isn't drawn.
+- [ ] AC-3: The units chart draws cumulative live units by week as a solid line with filled markers, and the backtest reference dashed with hollow markers and a label (D-071). The edge-bucket bar chart's y-axis starts at 50% with a 52.4% break-even line. The calibration chart plots each bin's predicted against actual with a dotted "Perfect" diagonal and overconfidence gaps in `--neg`, with a table listing each bin and its gap (the 65%+ row reads 59.6% and −5.4 on the fixture).
+- [ ] AC-4: The breakdown tables (tier, week, conference, favorite/underdog) show W-L-P, win % and units per row as the response gives them, and each table's rows add up to the season record (a component test).
+- [ ] AC-5: On a phone the summary shows the KPIs and the units chart, and "Edge buckets, calibration & breakdowns ›" opens the desktop sections stacked in one column with tables as cards (B9a, D-087). The Season / All-time switch changes the scope (B9b–d). A response with no live picks draws C8a/C8c with the backtest still shown. `loading.tsx` draws the skeleton at the loaded size, and a failed call draws C8b/C8d inside the shell. The version compare and menu aren't drawn (F-36).
+- [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `scripts/perf/routes.mjs` has a `performance` route and `budget.json` its budget from this PR's fixture run. `web/e2e/performance.spec.ts` checks the KPI tiles and the BACKTEST frame at 390 and 1440.
+
+## Out of scope
+
+- The `/performance` data (TASK-088).
+- Comparing versions, the version menu and hover detail (F-36, M9).
+- The "UNCALIBRATED" label on cover % elsewhere (TASK-087).
+
+## Files likely touched
+
+- `web/app/performance/page.tsx`, `loading.tsx`, `error.tsx` — new
+- `web/app/performance/kpi-tiles.tsx`, `units-chart.tsx`, `edge-buckets.tsx`, `calibration.tsx`, `breakdowns.tsx`, `backtest-frame.tsx` — new
+- `web/app/performance/*.test.tsx` — new component states
+- `web/lib/performance.ts`, `web/lib/performance.test.ts` — new: tile text, series, gaps
+- `web/lib/api.ts` — `getPerformance`
+- `web/package.json` (and `pnpm-lock.yaml` through `pnpm add`) — Recharts, if this task lands first
+- `web/e2e/performance.spec.ts` — new
+- `scripts/perf/routes.mjs`, `scripts/perf/budget.json`, `docs/02-architecture.md` › Performance checks
+
+## Verification
+
+- Automated: `pnpm --dir web exec vitest run lib/performance.test.ts app/performance` and `pnpm --dir web exec playwright test e2e/performance.spec.ts` pass; `web/lib/perf.test.ts` passes with the new route.
+- Manual (ui-verifier, at 390, 768 and 1440 against `13-performance-desktop.png` and `14-performance-mobile.png`): open Performance from the sidebar's track-record card → expected: KPI tiles as the response gives, the BACKTEST frame apart from them; on a phone, open "Edge buckets, calibration & breakdowns ›" → expected: the stacked detail.
+
+## Follow-ups
+
+_Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
+
+## Plan
+
+_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+
+## Review log
+
+_Filled by /implement-task. One line per round._
+
+## Blocked
+
+_Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
+
+## Metrics
+
+- Verify rounds:
+- Review rounds:
+- First-pass AC FAILs:
+- Plan revisions after approval:
