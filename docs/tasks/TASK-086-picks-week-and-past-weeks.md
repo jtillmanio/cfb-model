@@ -38,7 +38,7 @@ The Picks screen lists this week's picks, best first, each showing the line it w
 - [x] AC-3: The tier, conference, favorite/underdog and home/away filters leave exactly the picks that match (choosing tier C leaves the response's tier-C picks). On a phone the filters open in a sheet (`Picks Mobile.dc.html` `sheet`), with their count on the button.
 - [x] AC-4: Past weeks lists one collapsible group per earlier week, newest first, each header with its W-L-P and units. Opening Week 5 lists its picks with line picked at, close, CLV, score and result. Asked for week 1, Past weeks shows C7d's empty state (C7h on a phone).
 - [x] AC-5: A week with no picks shows the App States `nopicks` state. `loading.tsx` draws the skeleton at the loaded size (C7a, C7e), and a failed call draws the error state inside the shell with no saved copy (C7b, C7f).
-- [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Colours, type and spacing come from tokens only (`web/components/tokens-only.test.ts` passes). `scripts/perf/routes.mjs` has a `picks` route and `budget.json` its budget from this PR's fixture run (02 › Performance checks). `web/e2e/picks.spec.ts` checks AC-1's Ole Miss row and the tier filter at 390 and 1440.
+- [x] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Colours, type and spacing come from tokens only (`web/components/tokens-only.test.ts` passes). `scripts/perf/routes.mjs` has a `picks` route and `budget.json` its budget from this PR's fixture run (02 › Performance checks). `web/e2e/picks.spec.ts` checks AC-1's Ole Miss row and the tier filter at 390 and 1440.
 
 ## Out of scope
 
