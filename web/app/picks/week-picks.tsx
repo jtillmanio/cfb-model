@@ -261,7 +261,7 @@ function PickItem({ row, breakEven, calibrated }: { row: PickRow; breakEven: num
           </span>
           {row.cover.was ? (
             <span data-cell="cover-was" className="hidden text-caption text-muted-foreground md:block">
-              was {row.cover.was}
+              was <CoverPercent text={row.cover.was} calibrated={calibrated} />
             </span>
           ) : null}
           {row.cover.prob !== null ? <CoverBar prob={row.cover.prob} breakEven={breakEven} /> : null}

@@ -165,6 +165,10 @@ describe("the cover % label (TASK-087 AC-5)", () => {
     for (const c of covers) expect(c.className).toContain("decoration-dotted");
     expect(container.querySelectorAll("[data-slot=calibration-note]")).toHaveLength(1);
     expect(screen.getByText("UNCALIBRATED")).toBeTruthy();
+    // The "was 60%" beside the cover is a cover % too.
+    const was = container.querySelector("[data-cell=cover-was] [data-cover-pct]")!;
+    expect(was.textContent).toBe("60%");
+    expect(was.className).toContain("decoration-dotted");
   });
 
   it("shows neither once it is calibrated", () => {
@@ -174,5 +178,6 @@ describe("the cover % label (TASK-087 AC-5)", () => {
     for (const c of covers) expect(c.className).not.toContain("decoration-dotted");
     expect(screen.queryByText("UNCALIBRATED")).toBeNull();
     expect(container.querySelector("[data-slot=calibration-note]")).toBeNull();
+    expect(container.querySelector("[data-cell=cover-was] [data-cover-pct]")?.className).not.toContain("decoration-dotted");
   });
 });

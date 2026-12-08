@@ -311,10 +311,18 @@ describe("the cover % label (TASK-087 AC-5)", () => {
     expect(screen.getByText("UNCALIBRATED")).toBeTruthy();
   });
 
+  it("underlines the cutoff's 'Next best' cover % too", () => {
+    renderSlate(weekGames("thu"));
+    const next = document.querySelector<HTMLElement>("[data-slot=cutoff] [data-cover-pct]")!;
+    expect(next.textContent).toBe("55%");
+    expect(next.className).toContain("decoration-dotted");
+  });
+
   it("shows neither once it is calibrated", () => {
     renderSlate(weekGames("thu"), [], vi.fn(), { now: weekPage("thu").now, minEdgePts: 2.5 }, true);
     expect(covers().length).toBeGreaterThan(0);
     for (const c of covers()) expect(c.className).not.toContain("decoration-dotted");
     expect(screen.queryByText("UNCALIBRATED")).toBeNull();
+    expect(document.querySelector("[data-slot=cutoff] [data-cover-pct]")?.className).not.toContain("decoration-dotted");
   });
 });

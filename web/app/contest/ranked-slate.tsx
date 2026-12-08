@@ -133,7 +133,7 @@ export function RankedSlate({ games, entries, picks, now, minEdgePts, calibrated
           {layout.open.map((game) => (
             <GameRows key={game.id} game={game} {...rowProps}>
               {layout.cutoffAfter?.id === game.id && layout.nextBest ? (
-                <CutoffRow label={cutoffLabel(whole, picks)} next={layout.nextBest} />
+                <CutoffRow label={cutoffLabel(whole, picks)} next={layout.nextBest} calibrated={calibrated} />
               ) : null}
             </GameRows>
           ))}
@@ -186,7 +186,7 @@ function GameRows({
   );
 }
 
-function CutoffRow({ label, next }: { label: string; next: ContestGame }) {
+function CutoffRow({ label, next, calibrated }: { label: string; next: ContestGame; calibrated: boolean }) {
   const { rank, line, cover } = nextBestText(next);
   return (
     <li
@@ -199,7 +199,11 @@ function CutoffRow({ label, next }: { label: string; next: ContestGame }) {
       </span>
       <span aria-hidden className="hidden h-px flex-1 border-t border-dashed border-edge wide:block" />
       <span className="text-muted-foreground wide:ml-auto">
-        Next best <span className="font-semibold text-foreground">{`#${rank} ${line} · ${cover}`}</span>
+        Next best{" "}
+        <span className="font-semibold text-foreground">
+          {`#${rank} ${line} · `}
+          <CoverPercent text={cover} calibrated={calibrated} />
+        </span>
       </span>
     </li>
   );

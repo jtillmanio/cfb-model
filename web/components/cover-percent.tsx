@@ -54,7 +54,7 @@ export function CoverPercent({
 /** A column's or card's label with the badge beside it while uncalibrated (Best lines' Cover % header). */
 export function CoverLabel({ calibrated, children }: { calibrated: boolean; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {children}
       {calibrated ? null : <UncalibratedBadge />}
     </span>

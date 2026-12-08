@@ -517,11 +517,11 @@ export function SlateView({ slate, mode = "slate" }: { slate: Slate; mode?: Slat
   const picks = slate.games.filter((g) => g.pick !== null).length;
   return (
     <SlatePage caption={slateCaption(slate)}>
-      <ViewSwitch slate={slate} mode={mode} />
       <SlateFilterRoot>
         <div className="mb-3">
           {strip.segments.length > 0 ? <SlateStrip strip={strip} /> : <NoPicksStrip {...noPicksNote(slate)} />}
         </div>
+        <ViewSwitch slate={slate} mode={mode} />
         <div className="mb-3">
           <SlateChips />
         </div>

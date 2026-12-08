@@ -74,6 +74,7 @@ export function PasteFlow({
   hero,
   source,
   weekOpen = true,
+  calibrated,
   children,
 }: {
   contestId: number;
@@ -86,6 +87,8 @@ export function PasteFlow({
   source?: string;
   /** Some game is still open, so the week's lines can be re-pasted. */
   weekOpen?: boolean;
+  /** `shell.calibrated`: the re-paste diff's cover %s are underlined while false. */
+  calibrated: boolean;
   /** The confirmed week. */
   children?: ReactNode;
 }) {
@@ -190,6 +193,7 @@ export function PasteFlow({
         setPicks={setPicks}
         error={error}
         pending={pending}
+        calibrated={calibrated}
         onAgain={() => {
           setPreview(null);
           clear();
@@ -394,6 +398,7 @@ function Parsed({
   setPicks,
   error,
   pending,
+  calibrated,
   onAgain,
   onConfirm,
 }: {
@@ -404,6 +409,7 @@ function Parsed({
   setPicks: (picks: Picks) => void;
   error: string | null;
   pending: boolean;
+  calibrated: boolean;
   onAgain: () => void;
   onConfirm: () => void;
 }) {
@@ -443,7 +449,7 @@ function Parsed({
         </button>
       </div>
 
-      <RepasteDiff preview={preview} picks={rules.picks_per_period} />
+      <RepasteDiff preview={preview} picks={rules.picks_per_period} calibrated={calibrated} />
 
       <div className="grid items-start gap-3 xl:grid-cols-[380px_minmax(0,1fr)]">
         <RawPaste lines={lines} selected={selected} rows={preview.rows} />
