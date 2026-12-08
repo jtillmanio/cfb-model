@@ -20,7 +20,7 @@ Picks can be stepped back and forward through the season's weeks, and its filter
 ## Context
 
 - Task list: `docs/08-tasklist.md` › M7 › M7.9.
-- *From TASK-086 (feat/086-picks-week-and-past-weeks), at plan:* `/picks` takes `season`, `season_type` and `week` and shows a static week label ("Week 6"); there is no picker, because the response carries no list of weeks. A stepper needs `GET /api/py/picks` to say which weeks exist (or have picks), which is an API change (`python/api/src/api/picks.py`, `web/lib/api-types.ts`).
+- *From TASK-086 (PR #197), at plan:* `/picks` takes `season`, `season_type` and `week` and shows a static week label ("Week 6"); there is no picker, because the response carries no list of weeks. A stepper needs `GET /api/py/picks` to say which weeks exist (or have picks), which is an API change (`python/api/src/api/picks.py`, `web/lib/api-types.ts`).
 - *From TASK-086, spec review:* `Picks Desktop.dc.html` draws the filter row on Past weeks as well, filtering each week's rows with it and ending each week with an "N of M picks match filters" footer. TASK-086 filters the Week tab only (`web/app/picks/picks-filters.tsx`, `web/lib/picks.ts` `filterRows`); the filters' state lives in the Week tab's client island, so reusing it on Past weeks means lifting or sharing that state. The filters need the conference of each past pick, which `PickOut` already carries (TASK-086 added `conference` to the teams).
 - Design: `design/handoff/designs/Picks Desktop.dc.html`, `Picks Mobile.dc.html`; shots `design/handoff/screenshots/11-picks-desktop.png`, `12-picks-mobile.png`.
 
