@@ -1,7 +1,7 @@
 ---
 id: TASK-087
 title: Build the Best lines board on Picks and This Week, with the UNCALIBRATED label
-status: In progress
+status: Review
 depends_on: [TASK-085, TASK-086]
 size: M
 model: sonnet
@@ -36,11 +36,11 @@ Picks and This Week each get a Best lines view: every upcoming game ranked by th
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB at Thu 2026-10-08 10:00 PM ET, Picks › Best lines lists the response's rows ranked by cover %, one per game, each written as the bet with a source tag (the contest's name or "Market"), cover %, edge and tier, and the other source's line and cover beside it. Row #1 is OU +7 tagged with the Splash contest, with "Market OU +6.5" and its cover alongside.
-- [ ] AC-2: A dashed "Pick threshold · edge ≥ <min edge>" line, with the value from the response's rules (2.5 on the fixture), sits between the last row that clears the rules and the first that doesn't.
-- [ ] AC-3: The source chips default to the contest plus Market. Choosing the contest's chip alone ("Splash only") leaves exactly the games with a contest line, each at its contest line and re-ranked: Ole Miss @ LSU now reads MISS +3, and Iowa @ Wisconsin, Kentucky @ Georgia, Michigan @ Northwestern and Kansas State @ Utah are gone. `web/e2e/picks.spec.ts` runs journey 5 at 390 and 1440.
-- [ ] AC-4: This Week's Slate / Best lines switch shows the same rows for the week. Its "nothing above the threshold" state (`week` bestEmpty; C7c / C7g on Picks) and "lines not posted yet" state (`week` noLines) are drawn, each with a component test.
-- [ ] AC-5: With the shell's `calibrated` false, every cover % on This Week, Picks (Week and Best lines) and the Contest slate carries the "UNCALIBRATED" badge and a dotted underline, and Best lines shows the banner quoting the response's bin ("<predicted>% predicted, <hit>% hit"). With `calibrated` true, none of them shows the badge, the underline or the banner. A test renders each screen's cover % both ways, and the badge comes from one helper (a test fails if a cover % renders without it).
+- [x] AC-1: Given the seeded DB at Thu 2026-10-08 10:00 PM ET, Picks › Best lines lists the response's rows ranked by cover %, one per game, each written as the bet with a source tag (the contest's name or "Market"), cover %, edge and tier, and the other source's line and cover beside it. Row #1 is OU +7 tagged with the Splash contest, with "Market OU +6.5" and its cover alongside.
+- [x] AC-2: A dashed "Pick threshold · edge ≥ <min edge>" line, with the value from the response's rules (2.5 on the fixture), sits between the last row that clears the rules and the first that doesn't.
+- [x] AC-3: The source chips default to the contest plus Market. Choosing the contest's chip alone ("Splash only") leaves exactly the games with a contest line, each at its contest line and re-ranked: Ole Miss @ LSU now reads MISS +3, and Iowa @ Wisconsin, Kentucky @ Georgia, Michigan @ Northwestern and Kansas State @ Utah are gone. `web/e2e/picks.spec.ts` runs journey 5 at 390 and 1440.
+- [x] AC-4: This Week's Slate / Best lines switch shows the same rows for the week. Its "nothing above the threshold" state (`week` bestEmpty; C7c / C7g on Picks) and "lines not posted yet" state (`week` noLines) are drawn, each with a component test.
+- [x] AC-5: With the shell's `calibrated` false, every cover % on This Week, Picks (Week and Best lines) and the Contest slate carries the "UNCALIBRATED" badge and a dotted underline, and Best lines shows the banner quoting the response's bin ("<predicted>% predicted, <hit>% hit"). With `calibrated` true, none of them shows the badge, the underline or the banner. A test renders each screen's cover % both ways, and the badge comes from one helper (a test fails if a cover % renders without it).
 - [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes). The fixture Lighthouse runs for `this-week`, `picks` and `contest` are within budget; a raised budget carries its reason in `docs/02-architecture.md` › Performance checks.
 
 ## Out of scope
@@ -71,7 +71,11 @@ Picks and This Week each get a Best lines view: every upcoming game ranked by th
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
 - AC-1's "Market OU +6.5" is the design's Saturday line; at Thu 10 PM the fixture's market line is OU +6 (TASK-085's `test_best_lines_at_the_contest_time`). The owner ruled at the plan gate (2026-12-08): the test asserts the response's value, "Market OU +6". (approved at plan) → not tracked: owner's ruling, recorded in this file and the PR
-- `BestContestOut` carries only `id` and `name`, so the short source label ("Splash") comes from the contest name's first word. Sending the contest's `platform` (as `ContestOut` does) would remove the guess; that fits the default-contest work (M8.7). (approved at plan) → placed at close-out under `docs/06-roadmap.md` § M8.7
+- `BestContestOut` carries only `id` and `name`, so the short source label ("Splash") comes from the contest name's first word. Sending the contest's `platform` (as `ContestOut` does) would remove the guess; that fits the default-contest work (M8.7). (approved at plan) → docs/owner-checklist.md § Approvals
+- This Week's All / Picks only filter chips are 32 px tall at 768 and 1440 px: a TASK-057 control this task didn't touch, under the 44 px AC-6 holds new controls to. → docs/owner-checklist.md § Approvals
+- Picks › Week shows the UNCALIBRATED strip where its board draws a header badge (Revision 1); the owner may prefer the board's. → docs/owner-checklist.md § Approvals
+- The `contest.spec.ts` TASK-081 loop flaked on a box read before the cell rendered; the fix (await `toBeVisible()` first) is judged on its diff, as the flake could not be reproduced. → not tracked: fixed in this PR, nothing left to do
+- The Lighthouse fixture budgets (`scripts/perf/budget.json`) were not run locally: the new views render only under `?view=best` and `?tab=best`, and the CI Lighthouse gate measures them. → not tracked: checked by the PR's Lighthouse gate
 
 ## Plan
 
@@ -114,6 +118,7 @@ AC-1: `best-lines.test.ts`, `best-lines.test.tsx` and e2e journey 5. AC-2: the c
 6. **Every cover % goes through the helper**, not only the cover cells: Picks › Week's "was NN%", the Contest cutoff's "Next best" and the re-paste diff's before and after. That adds `paste-flow.tsx`, `repaste-diff.tsx`, `paste-flow.test.tsx` and `app/contest/page.tsx` (the flag's path to the diff) to the files, and the one-helper test now scans every file that reads a formatted cover value.
 7. **Order on This Week:** the record strip, then the Slate / Best lines switch, then the chips, as the board has them.
 8. **AC-1's "+6.5" is left as written**: the owner's ruling at the plan gate (the test asserts the response's "Market OU +6") is recorded in Follow-ups, and a task's ACs are never rewritten by Claude.
+9. **The Contest pick tray's cover %** ("Model's #1 pick · 64% to cover") also goes through the helper: `trayCard` returns `whyParts` (before, cover, after) beside `why`, `PickTray` takes `calibrated`, and the one-helper test now lists `pick-tray.tsx` among the readers. Found by spec review round 2.
 
 **Risks**
 - The badge on every phone card label adds weight; the boards show it on headers and banners. If the ui-verifier or owner finds it noisy, the card label can carry the "Cover*" marker instead (the Picks Mobile board). The dotted underline stays on every value either way.
@@ -121,7 +126,7 @@ AC-1: `best-lines.test.ts`, `best-lines.test.tsx` and e2e journey 5. AC-2: the c
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 PASS (all six steps; lint, typecheck and the web suites re-run after each review fix) | Audit R1 PASS | Spec R1 CHANGES ("was NN%", re-paste diff, cutoff, header wrap, switch order) → R2 CHANGES (pick tray cover %, fixed after R2; no round 3) | UI R1 CHANGES (32 px This Week chips, pre-existing, follow-up)
 
 ## Blocked
 
@@ -129,7 +134,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 1
+- Review rounds: 2
+- First-pass AC FAILs: 1 (AC-5, "was NN%" unlabeled)
+- Plan revisions after approval: 9
