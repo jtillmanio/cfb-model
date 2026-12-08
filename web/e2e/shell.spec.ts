@@ -196,4 +196,35 @@ test.describe("API switched off and on (AC-3, AC-6)", () => {
     await expect(alert).toHaveCount(0);
     await expect(page.getByRole("banner")).toContainText("Updated Sat 9:00 AM ET");
   });
+
+  // Picks (TASK-086, S-07) on the same switch server.
+  test("a Picks page load makes exactly one server-side API call", async ({ page, request }) => {
+    const before = await apiCalls(request);
+    await page.goto(`${SWITCH_WEB_URL}/picks`);
+    await expect(page.locator("a[data-slot=pick-row]").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect((await apiCalls(request)) - before).toBe(1);
+  });
+
+  test("with the API stopped Picks shows API unreachable inside the shell and no picks, and Retry loads them", async ({
+    page,
+    request,
+  }) => {
+    const rows = page.locator("a[data-slot=pick-row]");
+    await control(request, "down");
+    await page.goto(`${SWITCH_WEB_URL}/picks`);
+
+    const alert = page.getByRole("alert").filter({ hasText: "Couldn't reach the server" });
+    await expect(alert).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Picks" })).toBeVisible();
+    // D-096: no saved copies, so no picks and no saved-copy sentence.
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByText(/saved copy/i)).toHaveCount(0);
+    await expect(page.getByRole("banner")).toContainText("Can't reach the server");
+
+    await control(request, "up");
+    await alert.getByRole("button", { name: "Retry" }).click();
+    await expect(rows.first()).toBeVisible();
+    await expect(alert).toHaveCount(0);
+  });
 });

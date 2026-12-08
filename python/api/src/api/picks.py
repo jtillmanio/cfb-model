@@ -116,7 +116,7 @@ def _team_columns(side: str, team: str, season: str) -> str:
         f"{team}.id AS {side}_id, {team}.school AS {side}_school,"
         f" {team}.abbreviation AS {side}_abbreviation, {team}.color AS {side}_color,"
         f" {team}.logo_url AS {side}_logo_url, {season}.division AS {side}_division,"
-        f" NULL::integer AS {side}_rank"
+        f" {season}.conference AS {side}_conference, NULL::integer AS {side}_rank"
     )
 
 

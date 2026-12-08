@@ -1191,6 +1191,8 @@ export interface components {
             abbreviation: string | null;
             /** Color */
             color: string | null;
+            /** Conference */
+            conference: string | null;
             /** Division */
             division: string | null;
             /** Id */

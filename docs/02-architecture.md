@@ -385,6 +385,7 @@ The fixture comment shows both as first hit / median beside the baseline's media
 | `this-week` | 36,000 | 224,000 | 22 | 100 |
 | `contest` | 43,000 | 218,000 | 22 | 100 |
 | `teams` | 35,000 | 185,000 | 20 | 100 |
+| `picks` | 35,000 | 221,000 | 22 | 100 |
 | `design-system` | 13,000 | 190,000 | 17 | 100 |
 <!-- perf-budget:end -->
 

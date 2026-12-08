@@ -22,6 +22,8 @@ type TeamChipProps = {
   fcs?: boolean;
   /** Neutral site: an "N" marker after the name. */
   neutral?: boolean;
+  /** Draw only the logo slot: the name is printed next to it (Picks' "MISS +2.5"). */
+  hideName?: boolean;
   /** Kickoff has passed: the slot loses its colour and the text goes to the locked token. */
   locked?: boolean;
   className?: string;
@@ -48,6 +50,7 @@ export function TeamChip({
   rank,
   fcs,
   neutral,
+  hideName,
   locked,
   className,
 }: TeamChipProps) {
@@ -83,7 +86,7 @@ export function TeamChip({
         />
       )}
       {rank != null && <span className="text-caption text-muted-foreground">{rank}</span>}
-      <span className="truncate font-medium">{name}</span>
+      {!hideName && <span className="truncate font-medium">{name}</span>}
       {fcs && <Tag>FCS</Tag>}
       {neutral && <Tag title="Neutral site">N</Tag>}
     </span>

@@ -9,7 +9,7 @@ type Team = ContestGame["home"];
 let nextTeam = 1;
 // College teams are FBS (the model may pick a game only between two, D-047); an NFL team has no division.
 function team(school: string, abbreviation: string, rank: number | null = null, division: string | null = "fbs"): Team {
-  return { id: nextTeam++, school, abbreviation, color: "#336699", logo_url: null, rank, division };
+  return { id: nextTeam++, school, abbreviation, color: "#336699", logo_url: null, rank, division, conference: null };
 }
 
 const T = {

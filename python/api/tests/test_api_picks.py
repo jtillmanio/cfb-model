@@ -115,6 +115,31 @@ def test_ole_miss_is_picked_at_2_5_and_reads_clv_minus_1_so_far(
     assert (miss["result"], miss["units"]) == ("pending", None)
 
 
+def test_each_pick_names_its_teams_conferences(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, db_conn: Connection
+):
+    """TASK-086 AC-3: the Picks filter's conference is the team's that season (`team_seasons`),
+    for this week's picks and an earlier week's alike."""
+    body = _get(client, make_token, monkeypatch)
+    miss = _pick(body, "MISS", "LSU")
+    teams = (miss["game"]["away"], miss["game"]["home"])
+    assert [t["conference"] for t in teams] == ["SEC", "SEC"]
+    byu = _pick(body, "COLO", "BYU")
+    assert byu["game"]["home"]["conference"] == "Big 12"
+    stored = {
+        r.id: r.conference
+        for r in db_conn.execute(
+            text("SELECT t.id, ts.conference FROM teams t JOIN team_seasons ts ON ts.team_id = t.id"
+                 " AND ts.season = 2026")
+        )
+    }
+    week_5 = next(w for w in body["past_weeks"] if w["week"] == 5)
+    for p in week_5["picks"]:
+        assert p["game"]["home"]["conference"] == stored[p["game"]["home"]["id"]]
+        assert p["game"]["away"]["conference"] == stored[p["game"]["away"]["id"]]
+    assert {p["game"]["home"]["conference"] for p in week_5["picks"]} - {None}
+
+
 def test_each_picks_edge_and_cover_at_the_pick_are_the_stored_picks(
     client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, db_conn: Connection
 ):

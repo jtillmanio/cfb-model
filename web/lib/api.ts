@@ -16,6 +16,7 @@ import type {
   Side,
   StandingIn,
 } from "./contest";
+import type { Picks } from "./picks";
 import { previewUserId } from "./preview";
 import type { Slate, SlateWeek } from "./slate";
 import type { TeamsResponse } from "./teams";
@@ -104,6 +105,18 @@ export function getSlate(week?: SlateWeek | null): Promise<Slate> {
     week: String(week.week),
   });
   return signedGet<Slate>(`api/py/slate?${query}`);
+}
+
+// Picks (S-07, TASK-086): the week's picks, the earlier weeks, the season's record and the shell
+// block in one call (TASK-085). The week params are /slate's: none is the coming week.
+export function getPicks(week?: SlateWeek | null): Promise<Picks> {
+  if (!week) return signedGet<Picks>("api/py/picks");
+  const query = new URLSearchParams({
+    season: String(week.season),
+    season_type: week.season_type,
+    week: String(week.week),
+  });
+  return signedGet<Picks>(`api/py/picks?${query}`);
 }
 
 // Contest (S-02, TASK-072): the screen's one call, for a contest id or else your first live

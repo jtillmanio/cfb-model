@@ -47,6 +47,12 @@
       "requests": 20,
       "a11y": 100
     },
+    "picks": {
+      "docBytes": 35000,
+      "jsBytes": 221000,
+      "requests": 22,
+      "a11y": 100
+    },
     "design-system": {
       "docBytes": 13000,
       "jsBytes": 190000,

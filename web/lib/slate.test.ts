@@ -38,6 +38,7 @@ function team(abbreviation: string, over: Partial<SlateGame["home"]> = {}): Slat
     color: "#112233",
     logo_url: null,
     division: "fbs",
+    conference: null,
     rank: null,
     ...over,
   };
