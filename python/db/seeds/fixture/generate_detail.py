@@ -95,9 +95,11 @@ def _units(models: dict[str, Any], filler: dict[str, Any], inputs: list[str]) ->
 def _history(models: dict[str, Any], filler: dict[str, Any]) -> dict[str, Any]:
     (version,) = [v for v in models["versions"] if v["version"] == VERSION]
     (backtest,) = [b for b in models["backtests"] if b["version"] == VERSION]
-    rules = ModelSpec.model_validate(version["spec"]).resolve(
-        backtest["fitted_params"]["choices"]
-    ).picks
+    rules = (
+        ModelSpec.model_validate(version["spec"])
+        .resolve(backtest["fitted_params"]["choices"])
+        .picks
+    )
     dist = NormalMargin(models["predictions"]["margin_sd"])
     (pred,) = [p["pred_margin"] for p in filler["predictions"] if p["game"] == GAME]
     (game,) = [g for g in filler["games"] if g["source_id"] == GAME]

@@ -174,8 +174,26 @@ def test_the_large_instance_carries_its_line_and_pick_history(
     ).scalar_one()
     assert snapshots[-1]["spread_home"] == float(current) == 10.0
     assert [s["spread_home"] for s in snapshots] == [
-        10.0, 10.0, 9.5, 8.5, 8.0, 7.0, 7.0, 6.5, 5.5, 5.5, 6.5, 7.5, 8.0, 8.5, 8.5, 9.0, 9.5,
-        9.5, 10.0, 10.0,
+        10.0,
+        10.0,
+        9.5,
+        8.5,
+        8.0,
+        7.0,
+        7.0,
+        6.5,
+        5.5,
+        5.5,
+        6.5,
+        7.5,
+        8.0,
+        8.5,
+        8.5,
+        9.0,
+        9.5,
+        9.5,
+        10.0,
+        10.0,
     ]  # fmt: skip  (Sunday's pull, week6_detail.json's walk, Thursday's)
 
     picks = body["picks"]
@@ -387,9 +405,7 @@ def test_a_past_weeks_final_returns_only_its_open_and_close(
     pulls stored; in the off-season every final is past."""
     game_id = _id(db_conn, "2026-w5-uga-aub")
     stored = db_conn.execute(
-        text(
-            "SELECT count(*) FROM line_snapshots WHERE game_id = :g AND kind = 'snapshot'"
-        ),
+        text("SELECT count(*) FROM line_snapshots WHERE game_id = :g AND kind = 'snapshot'"),
         {"g": game_id},
     ).scalar_one()
     market_row = db_conn.execute(
@@ -508,8 +524,20 @@ def test_the_picks_are_read_for_the_game_alone(db_conn: Connection):
     assert conds and all("game_id" in c for c in conds), conds
 
 
+def test_the_lines_are_read_for_the_game_alone(db_conn: Connection):
+    conds = _conds(m.scans(_plan(db_conn, "lines"), "line_snapshots"))
+    assert conds and all("game_id" in c for c in conds), conds
+
+
+def test_the_records_are_read_for_the_games_season_alone(db_conn: Connection):
+    """games has no index on its teams: each team's record reads the game's season through the
+    (sport_id, season, week) index, never every season's games."""
+    conds = _conds(m.scans(_plan(db_conn, "game"), "games"))
+    records = [c for c in conds if "season = g.season" in c]
+    assert len(records) == 2, conds
+
+
 def test_the_ranks_and_units_are_read_for_the_week_alone(db_conn: Connection):
     for name in ("game", "units"):
         conds = _conds(m.scans(_plan(db_conn, name), "team_ratings"))
         assert conds and all("week" in c for c in conds), (name, conds)
-

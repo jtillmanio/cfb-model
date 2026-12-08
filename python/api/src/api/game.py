@@ -11,11 +11,14 @@
   market pick (`pick_outcomes` where `is_current`) with its CLV. **Frozen at kickoff:** once the
   cutoff has passed by the clock, the line is the close (the line at kickoff) and `frozen_at` is
   the cutoff.
-- **Lines:** every pull captured by the clock, oldest first, priced like `game_market`. A final
+- **Lines:** every pull captured by the clock, oldest first, priced like `game_market`, as
+  `/slate` lists them: a pull after kickoff stays in the history, while The Number reads the
+  close. A final
   game in a week before the coming week, or any final game in the off-season, is past (D-163): it
   returns its opening and closing lines only, as This Week draws it.
-- **Histories:** the version's predictions of the game, oldest first, and its market pick rows
-  made by the clock and before the cutoff, passes marked (D-140).
+- **Histories:** the version's predictions of the game from runs finished by the clock and
+  before the cutoff, oldest first, and its market pick rows made by the clock and before the
+  cutoff, passes marked (D-140): nothing after kickoff (hard rule 4).
 - **Drivers** (D-139): `Home field` and `<input label>: home|away offense vs home|away defense`,
   parsed into the input and each side's team. Any other label comes back as `other`.
 - **Distribution:** the run's empirical margin, else a normal one at the prediction's σ (as
@@ -212,7 +215,9 @@ _PREFIX = f"""
 
 
 def _record(side: str) -> str:
-    """The team's wins and losses in its season's final games that kicked off before `g`."""
+    """The team's wins and losses in its season's final games that kicked off before `g`. Read
+    through the (sport_id, season, week) index: `games` has no index on its teams, so this reads
+    the season's games, a few hundred rows, and keeps its own team's."""
     team = f"g.{side}_team_id"
     return f"""LEFT JOIN LATERAL (
         SELECT
@@ -302,7 +307,7 @@ PREDICTIONS_SQL = text(
         AND p.model_version_id = (SELECT id FROM shown)
         AND r.status = 'succeeded'
         AND r.run_type IN ('scheduled', 'adhoc')
-        AND r.finished_at <= :now
+        AND r.finished_at <= least(CAST(:now AS timestamptz), (SELECT cutoff FROM the_game))
     ORDER BY r.finished_at, r.id
     """
 )
@@ -592,9 +597,9 @@ def game_from(found: Mapping[str, Sequence[Row[Any]]], now: datetime) -> GameOut
         game_date=row.game_date,
         status=row.status,
         neutral_site=row.neutral_site,
-        venue=None if row.venue_name is None else GameVenueOut(
-            name=row.venue_name, city=row.venue_city, state=row.venue_state
-        ),
+        venue=None
+        if row.venue_name is None
+        else GameVenueOut(name=row.venue_name, city=row.venue_city, state=row.venue_state),
         away=_team(row, "away"),
         home=_team(row, "home"),
         away_points=row.away_points,

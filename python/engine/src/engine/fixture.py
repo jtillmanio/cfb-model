@@ -334,7 +334,9 @@ def _unit_columns(units: tuple[int, Units], team: str, week: int) -> dict[str, A
     }
 
 
-def _check_units(conn: Connection, version_id: int, units: tuple[int, Units]) -> None:
+def _check_units(
+    conn: Connection, version_id: int, season: int, units: tuple[int, Units]
+) -> None:
     """Ratings are reused, never changed, so a test DB seeded before TASK-090 would keep its
     week-6 ratings without components (or with other ones) without a word."""
     week, by_team = units
@@ -345,10 +347,17 @@ def _check_units(conn: Connection, version_id: int, units: tuple[int, Units]) ->
                 "SELECT t.source_id, r.off_rating, r.def_rating, r.components"
                 " FROM team_ratings r JOIN teams t ON t.id = r.team_id"
                 " JOIN model_runs m ON m.id = r.model_run_id"
-                " WHERE r.model_version_id = :v AND r.season_type = 'regular' AND r.week = :week"
+                " WHERE r.model_version_id = :v AND r.season = :season"
+                " AND r.season_type = 'regular' AND r.week = :week"
                 " AND m.run_type = 'scheduled' AND t.source = :source AND t.source_id = ANY(:teams)"
             ),
-            {"v": version_id, "week": week, "source": SOURCE, "teams": list(by_team)},
+            {
+                "v": version_id,
+                "season": season,
+                "week": week,
+                "source": SOURCE,
+                "teams": list(by_team),
+            },
         )
     }
     expected = {t: (u["off"], u["def"], u["components"]) for t, u in by_team.items()}
@@ -654,8 +663,11 @@ def _seed_history(
     games = {
         r.source_id: r.id
         for r in conn.execute(
-            text("SELECT id, source_id FROM games WHERE source = :s AND source_id = ANY(:ids)"),
-            {"s": SOURCE, "ids": [h["game"] for h in detail["history"]]},
+            text(
+                "SELECT id, source_id FROM games"
+                " WHERE sport_id = :sport AND source = :s AND source_id = ANY(:ids)"
+            ),
+            {"sport": SPORT, "s": SOURCE, "ids": [h["game"] for h in detail["history"]]},
         )
     }
     new_lines = _insert_lines(
@@ -995,7 +1007,7 @@ def seed_fixture() -> None:
         filler_ratings, filler_lines, filler_predictions = _seed_filler(
             conn, filler, models, week, team_ids, book_id, version_ids[filler["version"]], units
         )
-        _check_units(conn, version_ids[detail["version"]], units)
+        _check_units(conn, version_ids[detail["version"]], models["ratings"]["season"], units)
         history_lines, history_picks = _seed_history(
             conn, detail, book_id, version_ids[detail["version"]]
         )
