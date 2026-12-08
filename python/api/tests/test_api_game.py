@@ -168,6 +168,15 @@ def test_the_large_instance_carries_its_line_and_pick_history(
     snapshots = body["market"]["snapshots"]
     assert len(snapshots) == pulls == 20
     assert [s["captured_at"] for s in snapshots] == sorted(s["captured_at"] for s in snapshots)
+    # Priced as game_market prices a pull: the newest pull is its current line.
+    current = db_conn.execute(
+        text("SELECT current_spread_home FROM game_market WHERE game_id = :g"), {"g": game_id}
+    ).scalar_one()
+    assert snapshots[-1]["spread_home"] == float(current) == 10.0
+    assert [s["spread_home"] for s in snapshots] == [
+        10.0, 10.0, 9.5, 8.5, 8.0, 7.0, 7.0, 6.5, 5.5, 5.5, 6.5, 7.5, 8.0, 8.5, 8.5, 9.0, 9.5,
+        9.5, 10.0, 10.0,
+    ]  # fmt: skip  (Sunday's pull, week6_detail.json's walk, Thursday's)
 
     picks = body["picks"]
     assert [(p["kind"], p["tier"]) for p in picks] == [
