@@ -80,6 +80,7 @@ function PastItem({ row }: { row: PastRow }) {
                 logoUrl={row.team.logoUrl}
                 color={row.team.color}
                 fcs={row.team.fcs}
+                hideName
                 className="h-5 shrink-0 px-0"
               />
               <span className="truncate text-panel font-semibold md:text-body">{row.bet}</span>

@@ -6,8 +6,8 @@ import { Segments } from "../(this-week)/record-strip";
 
 // Picks' record strip (F-09, F-10, S-07): the season to date (record, win % against the
 // break-even tick, units, ROI, avg CLV, picks) and, beside it, this week so far. Every figure is
-// the response's, printed by `lib/picks.ts`. One tree for every width: stacked below 768, one
-// card across from 768.
+// the response's, printed by `lib/picks.ts`. One tree for every width: stacked below 1440 (the season row
+// across from 768), side by side from 1440.
 
 const TONE: Record<Tone, string> = {
   ink: "text-foreground",
@@ -75,7 +75,7 @@ export function PicksRecordStrip({ season, week }: { season: SeasonStrip; week: 
     <section
       data-slot="picks-record"
       aria-label="Record"
-      className="mb-4 flex flex-col overflow-hidden rounded-lg border bg-card md:flex-row"
+      className="mb-4 flex flex-col overflow-hidden rounded-lg border bg-card wide:flex-row"
     >
       <div className="flex flex-1 flex-col gap-3 p-3.5 md:flex-row md:items-center md:gap-6">
         <div className="flex flex-col gap-0.5">
@@ -95,7 +95,7 @@ export function PicksRecordStrip({ season, week }: { season: SeasonStrip; week: 
       {week === null ? null : (
         <div
           data-slot="week-record"
-          className="flex flex-col justify-center gap-1.5 border-t bg-muted p-3.5 md:w-80 md:shrink-0 md:border-t-0 md:border-l"
+          className="flex flex-col justify-center gap-1.5 border-t bg-muted p-3.5 wide:w-80 wide:shrink-0 wide:border-t-0 wide:border-l"
         >
           <span className="flex items-center gap-2 text-caption text-muted-foreground">
             This week

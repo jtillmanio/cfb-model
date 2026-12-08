@@ -67,7 +67,8 @@ The Picks screen lists this week's picks, best first, each showing the line it w
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
 - Step Picks through weeks (picker needs a weeks list on `/picks`) (approved at plan) → docs/tasks/ new Draft task and `docs/08-tasklist.md`
-- Candidate decision: URL tabs for Picks; `conference` on `SlateTeamOut` (approved at plan) → docs/decisions.md
+- Filters on Past weeks (the board draws the filter row there too, with an "N of M picks match filters" footer per week); this task filters the Week tab only (found at spec review) → same new Draft task as the week stepper
+- Candidate decision: URL tabs for Picks; `conference` on `SlateTeamOut`; filters on the Week tab only; 44px controls at every width over the board's 32px (D-176 precedent) (approved at plan; last two added at spec review) → docs/decisions.md
 - Best lines tab slots into Picks' tab bar (approved at plan) → docs/tasks/TASK-087-*.md § Context
 
 ## Plan

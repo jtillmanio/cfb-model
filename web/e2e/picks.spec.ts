@@ -73,6 +73,13 @@ test.describe("Week (AC-1, AC-2)", () => {
     const row = olemiss(page);
     await expect(row).toHaveCount(1);
     await expect(row.locator("[data-cell=bet]")).toHaveText("MISS +2.5");
+    // The team chip is only the logo slot (the abbreviation isn't printed twice), and the pick
+    // reads in full at every width: nothing is cut off with an ellipsis.
+    await expect(row.locator("[data-slot=team-chip]")).toHaveText("");
+    const clipped = await row
+      .locator("[data-cell=bet]")
+      .evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(clipped).toBe(false);
     await expect(row.locator("[data-cell=matchup]")).toHaveText("Ole Miss @ LSU · Sat 3:30 PM");
     await expect(row.locator("[data-cell=picked-line]")).toHaveText("+2.5");
     await expect(row.locator("[data-cell=now-line]")).toContainText("+3.5", INNER);
@@ -104,6 +111,20 @@ test.describe("Week (AC-1, AC-2)", () => {
     await expect(week).toContainText("This week");
     await expect(week.locator("[data-stat='Week record']")).toHaveText(/^\d+-\d+(-\d+)?$/);
     await expect(week).toContainText("to play");
+  });
+
+  test("AC-2: at 768 the strip's season row and this week's box don't crowd each other", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "sets its own viewport");
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await openWeek(page);
+    const season = (await page.locator("[data-slot=picks-record] > div").first().boundingBox())!;
+    const week = (await page.locator("[data-slot=week-record]").boundingBox())!;
+    // This week's box sits under the season row until 1440, where it goes beside it.
+    expect(week.y).toBeGreaterThanOrEqual(season.y + season.height - 1);
+    const clipped = await page
+      .locator("[data-slot=picks-record], [data-slot=week-record]")
+      .evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth));
+    expect(clipped).toBe(false);
   });
 
   test("AC-2: a live pick shows its score, clock and where it stands, never lost; a final shows its result", async ({
@@ -182,7 +203,7 @@ test.describe("Past weeks (AC-4)", () => {
     await expect(week5.locator("[data-cell=units]")).toHaveText(/^[+−]?\d+\.\du$/);
     const rows = week5.locator("a[data-slot=past-row]");
     await expect(rows).toHaveCount(15);
-    // Georgia @ Auburn: UGA −3.5 picked at +3.5 for the away side… as the fixture has it: line, close, CLV, score, result.
+    // A Georgia pick's row carries the picked line, the close, CLV and the final score.
     const georgia = rows.filter({ hasText: "UGA" }).first();
     await expect(georgia.locator("[data-cell=picked-line]")).toBeVisible();
     await expect(georgia.locator("[data-cell=close]")).toBeVisible();
@@ -197,7 +218,7 @@ test.describe("Past weeks (AC-4)", () => {
     await expect(week4.locator("a[data-slot=past-row]").first()).toBeVisible();
   });
 
-  test("asked for week 1, Past weeks shows the empty state, and the record reads 0-0", async ({ page }) => {
+  test("asked for week 1, Past weeks shows the empty state and links back to the week's picks", async ({ page }) => {
     await openPicks(page, "/picks?season=2026&week=1&tab=past");
     await expect(page.locator("[data-slot=no-past-weeks]")).toBeVisible();
     await expect(page.getByText("No past weeks yet")).toBeVisible();

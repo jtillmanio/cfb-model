@@ -40,7 +40,7 @@ export function PicksLoading({ wake = false }: { wake?: boolean }) {
       <PicksPage tabs={<span className={cn(BAR, "block h-11 w-full md:h-10 md:w-72")} />}>
         <div
           data-slot="skeleton-strip"
-          className="mb-4 flex h-68 flex-col gap-3 rounded-lg border bg-card p-3.5 md:h-28"
+          className="mb-4 flex h-68 flex-col gap-3 rounded-lg border bg-card p-3.5 md:h-44 wide:h-28"
         >
           <span className={cn(BAR, "block h-3.5 w-32")} />
           <span className={cn(BAR, "block h-6 w-64")} />
