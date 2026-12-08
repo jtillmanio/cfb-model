@@ -239,6 +239,21 @@ test.describe("Past weeks (AC-4)", () => {
       await tapTargets(page);
     }
   });
+
+  test("AC-1: every past pick reads in full at every width (two-digit spreads included)", async ({ page }, testInfo) => {
+    const widths = testInfo.project.name === "desktop" ? [1440, 768] : [390];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1024 });
+      await openPicks(page, "/picks?tab=past");
+      await page.locator("details[data-slot=past-week]").evaluateAll((els) => els.forEach((el) => el.setAttribute("open", "")));
+      const bets = page.locator("a[data-slot=past-row] [data-cell=bet]");
+      expect(await bets.count()).toBeGreaterThan(40);
+      const clipped = await bets.evaluateAll((els) =>
+        els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => `${el.textContent} (${el.scrollWidth}>${el.clientWidth})`),
+      );
+      expect(clipped, `at ${width}`).toEqual([]);
+    }
+  });
 });
 
 test.describe("States (AC-5)", () => {

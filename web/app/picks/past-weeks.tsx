@@ -20,7 +20,8 @@ const TONE: Record<Tone, string> = {
   neg: "text-neg",
 };
 
-const COLS = "md:grid-cols-[28px_minmax(0,1fr)_88px_72px_64px_168px_104px_14px]";
+const COLS =
+  "md:grid-cols-[28px_minmax(0,1fr)_80px_64px_56px_136px_96px_14px] wide:grid-cols-[28px_minmax(0,1fr)_88px_72px_64px_168px_104px_14px]";
 const GRID = cn("md:grid md:items-center md:gap-x-2 md:px-3", COLS);
 
 function Header() {
@@ -83,7 +84,9 @@ function PastItem({ row }: { row: PastRow }) {
                 hideName
                 className="h-5 shrink-0 px-0"
               />
-              <span className="truncate text-panel font-semibold md:text-body">{row.bet}</span>
+              <span data-cell="bet" className="truncate text-panel font-semibold md:text-body">
+                {row.bet}
+              </span>
             </span>
             <span className="truncate text-caption text-muted-foreground md:text-label">{row.matchup}</span>
           </div>
