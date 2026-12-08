@@ -1,7 +1,7 @@
 ---
 id: TASK-085
 title: Build the /picks endpoint, best lines and the shell's calibration flag
-status: Review
+status: Done
 depends_on: [TASK-084]
 size: M
 model: opus
