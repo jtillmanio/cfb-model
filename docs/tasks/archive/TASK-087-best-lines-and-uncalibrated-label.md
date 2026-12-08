@@ -1,7 +1,7 @@
 ---
 id: TASK-087
 title: Build the Best lines board on Picks and This Week, with the UNCALIBRATED label
-status: Review
+status: Done
 depends_on: [TASK-085, TASK-086]
 size: M
 model: sonnet
