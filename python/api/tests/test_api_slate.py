@@ -773,3 +773,11 @@ def test_the_predictions_are_read_for_the_weeks_games_alone(db_conn: Connection)
 def test_the_picks_are_read_for_the_weeks_games_alone(db_conn: Connection):
     conds = _conds(m.scans(_plan(db_conn, "picks"), "picks"))
     assert conds and all("game_id" in c for c in conds), conds
+
+
+def test_the_contest_lines_are_read_for_your_contest_alone(db_conn: Connection):
+    """TASK-085: the best lines' contest line is read through an index on your contest (either
+    of contest_lines' indexes leads with it), never by scanning every contest's lines."""
+    sql, params = slate.queries(datetime.fromisoformat(SLATE_NOW), subject="4242")["games"]
+    conds = _conds(m.scans(m.explain(db_conn, str(sql), params), "contest_lines"))
+    assert conds and all("contest_id" in c for c in conds), conds

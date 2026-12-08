@@ -21,6 +21,9 @@ Non-functional requirements: ≤ 6).
   units, CLV against the close and `clv_so_far` against the current line (D-142, D-140's sign).
 - **Weeks:** every season, type and week with a game (week 0 left out), for the week selector
   (TASK-061).
+- **Best lines** (TASK-085): the week's games still to kick off against the better of the market
+  line and your first live contest's line (`best_lines`), the rows Picks › Best lines shows too.
+  The contest line rides the games statement, so `/slate` stays one wave of 6.
 - **Line history:** one entry per pull (`kind = 'snapshot'`) captured by now, priced like
   `game_market` (consensus, else the median of the pull's books).
 - **Cover** on a final game is the side that covered the close (the current line when there's
@@ -34,7 +37,8 @@ Non-functional requirements: ≤ 6).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
@@ -53,8 +57,9 @@ from engine.core import (
 )
 from engine.core.spec import fixed
 
-from . import shell
+from . import best_lines, shell
 from .shell import ShellOut
+from .users import github_id
 from .wave import Query
 
 SeasonType = Literal["regular", "postseason"]
@@ -152,6 +157,43 @@ class SlateCountsOut(BaseModel):
     picks: int
 
 
+class BestQuoteOut(BaseModel):
+    """The model against one line (best_lines.Quote)."""
+
+    spread_home: float
+    side: Side | None  # the side the model likes at this line; None: no model for the game
+    edge: float | None  # points for `side`, ≥ 0
+    cover_prob: float | None  # P(side covers this line), as displayed (D-143)
+    tier: Literal["A", "B", "C"] | None  # only when this line clears the version's pick rules
+    qualifies: bool  # this line clears the version's pick rules (edge, probability, FBS)
+
+
+class BestLineOut(BaseModel):
+    rank: int  # 1 is the best cover probability
+    game_id: int
+    kickoff_at: datetime | None  # None: TBA
+    game_date: date
+    neutral_site: bool
+    away: SlateTeamOut
+    home: SlateTeamOut
+    best: Literal["market", "contest"]  # the line to take: the higher cover %, a tie the contest's
+    market: BestQuoteOut | None  # None: no market line yet
+    contest: BestQuoteOut | None  # None: no contest, or no line for the game in it
+
+
+class BestContestOut(BaseModel):
+    id: int
+    name: str
+
+
+class BestLinesOut(BaseModel):
+    """The week's games still to kick off with a line, ranked (best_lines.py)."""
+
+    contest: BestContestOut | None  # your first live contest (D-175), whose lines count
+    min_edge_pts: float | None  # the shown version's pick threshold: the board's cutoff line
+    rows: list[BestLineOut]
+
+
 class SlateWeekOut(BaseModel):
     season: int
     season_type: SeasonType
@@ -167,6 +209,7 @@ class SlateOut(BaseModel):
     counts: SlateCountsOut
     games: list[SlateGameOut]
     weeks: list[SlateWeekOut]  # every week with a game, oldest first: the week selector's list
+    best_lines: BestLinesOut
     shell: ShellOut
     # The off-season: when the next season's first week starts (`shell.next_week`), else None.
     next_kickoff_at: datetime | None
@@ -204,6 +247,7 @@ _PREFIX = f"""
     ),
     {shell.SEASON},
     {shell.SHOWN},
+    {best_lines.CONTEST},
     slate_runs AS (
         SELECT r.id, r.week, r.finished_at, r.fitted_params
         FROM model_runs r
@@ -234,7 +278,8 @@ def _team_columns(side: str, team: str, season: str, rank: str) -> str:
 # `started`: the game's cutoff has passed by the API's clock. game_market dates its close by the
 # database's clock, which is ahead of the API's under a fixture time (FIXTURE_NOW), so the close
 # is read only once `started` (slate_from). A team's rank is entering its game's run's week (a
-# quarterfinal's is entering round 2), else entering the slate's week.
+# quarterfinal's is entering round 2), else entering the slate's week. The contest line is your
+# first live contest's for the game (best_lines.CONTEST_JOIN), for the week's best lines.
 GAMES_SQL = text(
     f"""{_PREFIX},
     ranks AS (
@@ -255,7 +300,8 @@ GAMES_SQL = text(
         {_team_columns("home", "ht", "hs", "hr")},
         {_team_columns("away", "awt", "aws", "ar")},
         gm.opening_spread_home, gm.current_spread_home, gm.closing_spread_home,
-        p.pred_margin, p.home_win_prob, p.margin_sd, p.model_run_id
+        p.pred_margin, p.home_win_prob, p.margin_sd, p.model_run_id,
+        {best_lines.CONTEST_COLUMNS}
     FROM games g
     JOIN teams ht ON ht.id = g.home_team_id
     JOIN teams awt ON awt.id = g.away_team_id
@@ -275,6 +321,7 @@ GAMES_SQL = text(
         AND ar.week = coalesce(p.run_week, (SELECT week FROM slate_week))
     LEFT JOIN venues vn ON vn.id = g.venue_id
     LEFT JOIN game_market gm ON gm.game_id = g.id
+    {best_lines.CONTEST_JOIN}
     WHERE {_IN_WEEK}
     ORDER BY {shell.CUTOFF}, g.id
     """
@@ -350,11 +397,18 @@ WEEKS_SQL = text(
 )
 
 
-def queries(now: datetime, sport: str = shell.SPORT, week: Week | None = None) -> dict[str, Query]:
-    """The wave's statements by name, in `QUERIES` order."""
+def queries(
+    now: datetime,
+    sport: str = shell.SPORT,
+    week: Week | None = None,
+    subject: str | None = None,
+) -> dict[str, Query]:
+    """The wave's statements by name, in `QUERIES` order. `subject` is the caller (the token's
+    `sub`), whose contest's lines the best lines read; None reads none."""
     season, season_type, number = week or (None, None, None)
+    caller = None if subject is None else github_id(subject)
     params = {"now": now, "sport": sport, "season": season, "season_type": season_type,
-              "week": number}  # fmt: skip
+              "week": number, "github": caller}  # fmt: skip
     return {
         "shell": shell.query(now, sport),
         "games": (GAMES_SQL, params),
@@ -493,10 +547,19 @@ def _rules_out(rules: PickRules | None) -> SlateRulesOut | None:
     )
 
 
-def slate_from(
-    found: Mapping[str, list[Row[Any]]], now: datetime, week: Week | None = None
-) -> SlateOut:
-    shell_out = shell.shell_from(found["shell"][0], now)
+@dataclass(frozen=True)
+class WeekGames:
+    """A week's games as `/slate` computes them, with each one's row and its run's rules: what
+    `/slate` and `/picks` both build on, so a game's numbers are the same on each."""
+
+    games: list[SlateGameOut]
+    rows: list[Row[Any]]
+    rules: PickRules | None  # the week's newest run's
+    run_rules: list[tuple[Mapping[str, Any], PickRules | None]]  # each game's run's, by position
+
+
+def week_from(found: Mapping[str, Sequence[Row[Any]]]) -> WeekGames:
+    """The week's games from the `games`, `lines`, `picks` and `rules` statements."""
     # Each run's fitted params and pick rules; the week's rules are its newest run's.
     runs: dict[int, tuple[Mapping[str, Any], PickRules | None]] = {}
     for row in found["rules"]:
@@ -514,10 +577,12 @@ def slate_from(
         )
     picks = {r.game_id: r for r in found["picks"]}
     games: list[SlateGameOut] = []
+    run_rules: list[tuple[Mapping[str, Any], PickRules | None]] = []
     for r in found["games"]:
         market = _market(r, lines.get(r.id, []))
         picked = picks.get(r.id)
         game_params, game_rules = runs.get(r.model_run_id, (params, rules))
+        run_rules.append((game_params, game_rules))
         games.append(SlateGameOut(
             id=r.id,
             kickoff_at=r.kickoff_at,
@@ -538,6 +603,76 @@ def slate_from(
             model=_model(r, market.current_spread_home, game_rules, game_params),
             pick=None if picked is None else _pick(picked, market),
         ))  # fmt: skip
+    return WeekGames(games, list(found["games"]), rules, run_rules)
+
+
+def _quote(quote: best_lines.Quote | None) -> BestQuoteOut | None:
+    if quote is None:
+        return None
+    return BestQuoteOut(
+        spread_home=quote.spread_home,
+        side=quote.side,
+        edge=quote.edge,
+        cover_prob=quote.cover_prob,
+        tier=quote.tier,
+        qualifies=quote.qualifies,
+    )
+
+
+def best_from(week: WeekGames) -> BestLinesOut:
+    """The week's games still to kick off with a market or contest line, ranked (best_lines.py).
+    Each game's quotes use its run's rules and margin distribution, as its `/slate` numbers do."""
+    found: list[best_lines.Line] = []
+    games = {g.id: g for g in week.games}
+    for row, game, (params, rules) in zip(week.rows, week.games, week.run_rules, strict=True):
+        # Still to kick off by the API's clock (a fixture time reads Saturday's stored statuses
+        # on Thursday), and not called off.
+        if row.started or game.status in ("canceled", "postponed"):
+            continue
+        dist = _distribution(params, _float(row.margin_sd))
+        model = None
+        if row.pred_margin is not None and rules is not None and dist is not None:
+            model = best_lines.Model(
+                pred_margin=float(row.pred_margin),
+                rules=rules,
+                dist=dist,
+                pickable=row.home_division == "fbs" and row.away_division == "fbs",
+            )
+        best = best_lines.line(
+            game.id, game.market.current_spread_home, _float(row.contest_spread_home), model
+        )
+        if best is not None:
+            found.append(best)
+    rows = []
+    for rank, x in enumerate(best_lines.ranked(found), start=1):
+        game = games[x.key]
+        rows.append(BestLineOut(
+            rank=rank,
+            game_id=game.id,
+            kickoff_at=game.kickoff_at,
+            game_date=game.game_date,
+            neutral_site=game.neutral_site,
+            away=game.away,
+            home=game.home,
+            best=x.best,
+            market=_quote(x.market),
+            contest=_quote(x.contest),
+        ))  # fmt: skip
+    head = week.rows[0] if week.rows else None
+    contest = None
+    if head is not None and head.contest_id is not None:
+        contest = BestContestOut(id=head.contest_id, name=head.contest_name)
+    rules = _rules_out(week.rules)
+    return BestLinesOut(
+        contest=contest, min_edge_pts=None if rules is None else rules.min_edge_pts, rows=rows
+    )
+
+
+def slate_from(
+    found: Mapping[str, list[Row[Any]]], now: datetime, week: Week | None = None
+) -> SlateOut:
+    shell_out = shell.shell_from(found["shell"][0], now)
+    games = week_from(found)
 
     if week is not None:
         season, season_type, number = week
@@ -555,13 +690,16 @@ def slate_from(
         season_type=season_type,
         week=number,
         offseason=offseason,
-        rules=_rules_out(rules),
-        counts=SlateCountsOut(games=len(games), picks=sum(g.pick is not None for g in games)),
-        games=games,
+        rules=_rules_out(games.rules),
+        counts=SlateCountsOut(
+            games=len(games.games), picks=sum(g.pick is not None for g in games.games)
+        ),
+        games=games.games,
         weeks=[
             SlateWeekOut(season=r.season, season_type=r.season_type, week=r.week)
             for r in found["weeks"]
         ],
+        best_lines=best_from(games),
         shell=shell_out,
         next_kickoff_at=found["shell"][0].next_start,
         last_game_date=max(last_dates, default=None) if offseason else None,
@@ -569,11 +707,15 @@ def slate_from(
 
 
 def load(
-    conn: Connection, now: datetime, sport: str = shell.SPORT, week: Week | None = None
+    conn: Connection,
+    now: datetime,
+    sport: str = shell.SPORT,
+    week: Week | None = None,
+    subject: str | None = None,
 ) -> SlateOut:
     """The slate on one connection (tests read it inside their rolled-back transaction)."""
     found = {
         name: list(conn.execute(sql, dict(params)).all())
-        for name, (sql, params) in queries(now, sport, week).items()
+        for name, (sql, params) in queries(now, sport, week, subject).items()
     }
     return slate_from(found, now, week)

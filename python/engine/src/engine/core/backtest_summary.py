@@ -8,6 +8,9 @@ parses `metrics` with it, which is why it lives in the light core (D-158): pydan
 Win % and ROI are fractions (0.541, not 54.1); a push is in `picks` and the W-L-P but not in win %
 (D-132). The accuracy, pick buckets, calibration bins and the first five gates are the validation
 run's; the holdout run adds its record and the `holdout` gate.
+
+The calibration gate's thresholds live here, not in `engine.backtest.metrics` (which imports
+them), so the API reads the same rule when it quotes a failing bin (TASK-085): `quoted_bin`.
 """
 
 from __future__ import annotations
@@ -19,6 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SUMMARY_VERSION = 1
 RISK = 1.1  # units risked to win 1.0 at -110 (D-132)
+CALIBRATION_MIN_PICKS = 100  # a bin the gate judges holds at least this many games
+CALIBRATION_TOLERANCE = 3.0  # pts: predicted minus actual, at most either way (04 § 9.4)
+_EPS = 1e-9  # compare thresholds without float noise: 0.58 − 0.55 is 0.030000000000000027
 _TOLERANCE = 1e-9
 
 GateKey = Literal["mae", "ats", "edge_trend", "consistency", "calibration", "holdout"]
@@ -87,6 +93,23 @@ class CalibrationBin(_Frozen):
     predicted: float | None  # the bin's mean displayed probability; None when empty
     hit_rate: float | None
 
+    @property
+    def off(self) -> float | None:
+        """Predicted minus actual, in points: above zero is overconfident."""
+        if self.predicted is None or self.hit_rate is None:
+            return None
+        return (self.predicted - self.hit_rate) * 100
+
+    @property
+    def fails(self) -> bool:
+        """Whether the calibration gate counts this bin against it: enough games, too far off."""
+        off = self.off
+        return (
+            self.count >= CALIBRATION_MIN_PICKS
+            and off is not None
+            and abs(off) > CALIBRATION_TOLERANCE + _EPS
+        )
+
 
 class GateStatus(_Frozen):
     key: GateKey
@@ -120,3 +143,16 @@ class BacktestSummary(_Frozen):
 
     def gate(self, key: GateKey) -> GateStatus | None:
         return next((g for g in self.gates if g.key == key), None)
+
+    @property
+    def calibrated(self) -> bool:
+        """The calibration gate passed: what turns off the "uncalibrated" label (04 § 9.4)."""
+        gate = self.gate("calibration")
+        return gate is not None and gate.status == "pass"
+
+    def quoted_bin(self) -> CalibrationBin | None:
+        """The bin the "uncalibrated" banner quotes (TASK-085): of the bins that fail the gate, the
+        one with the most games, the lower on a tie; None when none fails. On v1's real run nearly
+        every game shows 50–55% and one bin fails; the most games is the most telling miss."""
+        failing = [b for b in self.calibration if b.fails]
+        return max(failing, key=lambda b: (b.count, -b.low), default=None)

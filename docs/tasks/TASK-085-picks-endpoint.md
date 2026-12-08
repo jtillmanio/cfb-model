@@ -1,14 +1,14 @@
 ---
 id: TASK-085
 title: Build the /picks endpoint, best lines and the shell's calibration flag
-status: Ready
+status: In progress
 depends_on: [TASK-084]
 size: M
 model: opus
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 1161b68
 ---
 
 # TASK-085 — Build the /picks endpoint, best lines and the shell's calibration flag
@@ -71,9 +71,38 @@ One API call returns everything Picks shows: this week's picks with Picked at, N
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Candidate decision: the calibration flag and its quoted bin, the best-lines shape and tie rule, best-line tiers from the rules at that line (unlike D-186's contest tier); amends D-156's shell fields → docs/decisions.md (approved at plan)
+- 02 › Components › 2's shell field list gains `calibrated` and `calibration_bin` → docs/02-architecture.md § Components (approved at plan)
+- 04 § 9.4's note that the fixture's failing bins must hold under 100 picks is stale since TASK-084 (520 and 310 picks, gate `fail`) → docs/04-model.md § 9.4 (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved by the owner 2026-12-08.
+
+**Steps**
+1. **The quoted bin's rule, with the gate's own numbers.** Move the calibration gate's constants (≥ 100 games per bin, ±3 pts) into `engine.core.backtest_summary`; `engine.backtest.metrics` imports them. Add `BacktestSummary.quoted_bin()`: of the bins that fail the gate, the one with the most games (fixture 62.5–65%, 520 games, 62.5% predicted, 58.9% hit; v1's real run 55–57.5%).
+2. **Shell.** `SHELL_SQL` gains a CTE with the shown version's newest succeeded `backtest` run's `metrics`, finished by the API's clock. `ShellOut` gains `calibrated` (true only when the calibration gate is `pass`) and `calibration_bin` (the quoted bin, else null); metrics that don't parse count as not calibrated. Still one statement; every screen gets both fields.
+3. **`best_lines.py`.** From each still-to-kick-off game's row (market current line, contest line, prediction, run rules): per line, side, edge, displayed cover % and tier through `engine.core` (`pick()` gives a tier only when the line clears the rules; FBS-only, D-047). `best` is the higher cover %, a tie to the contest line. Rows are ranked by the best line's cover %, then edge, kickoff, game. Carries `min_edge_pts` and the contest's id and name.
+4. **`/slate`.** The contest line joins `GAMES_SQL` laterally: the caller's first live contest (D-175), its newest line for the game by the clock before the cutoff. `/slate` stays at 6 queries. The route takes the token's subject.
+5. **`picks.py` and `GET /api/py/picks`** (same week params as `/slate`), six queries: shell, `/slate`'s games, lines and rules (reused, so its numbers are `/slate`'s), the season's current market picks up to the asked week, and `model_record`'s `week` and `to_date` rows for the season.
+6. **Response.** `current`: the week's picks sorted by tier, then edge now; each with line and time picked at, current line, close, CLV with its basis (`so_far` until the close exists), edge and cover at the pick and now (for the pick's side), status, score, result and units; the week's W-L-P, units and avg CLV from `model_record`, plus live and to-play counts. `past_weeks`: earlier weeks of the season, newest first. `season`: the newest `to_date` row, the shell's rule, with ROI (season to date whichever week is asked). `best_lines` as step 3.
+7. Regenerate `web/lib/api-types.ts`; add the new fields to the web fixtures that build shell and slate objects.
+
+**Files**
+- `python/api/src/api/picks.py`, `best_lines.py` (new); `slate.py`, `shell.py`, `main.py`
+- `python/engine/src/engine/core/backtest_summary.py`, `python/engine/src/engine/backtest/metrics.py` and the summary's test (not in Files likely touched: the quoted bin's rule)
+- `python/api/tests/test_api_picks.py` (new), `test_api_shell.py`, `test_api_slate.py`, `test_api_contest.py`
+- `web/lib/api-types.ts`; `web/lib/contest-fixture.ts`, `web/components/shell/app-shell.test.tsx`, `web/lib/shell.test.ts`, `web/app/contest/paste-flow.test.tsx`, `web/app/(this-week)/slate.test.tsx` (not listed: typed fixtures need the new required fields)
+- `docs/decisions.md`
+
+**Test strategy**
+- AC-1–AC-4: `test_api_picks.py` route tests at the two fixture clocks (Ole Miss +2.5 → +3.5, CLV −1.0 so far, equal to `/slate`; season 32-24-1; week 6's record equal to `/slate`'s; weeks 1–5 31-24-1, +4.6u; week 1 empty; week 7 no picks with weeks 1–6 listed; Thu 10 PM OU +7 Splash #1, the same rows on `/slate`, no Furman, no NFL).
+- AC-5: `test_api_shell.py` (fixture false with the 62.5% bin; a `pass` summary true; none false) and one test across `/slate`, `/picks` and `/contest`; `quoted_bin` unit tests in the engine.
+- AC-6: wave test (6 statements, concurrent), bad-token test, `/slate`'s budget test, drift check (`pnpm test`); EXPLAIN tests that the picks read is bounded to the season.
+
+**Risks**
+- `model_record` reads no clock: under a fixture time a pick stamped after the clock counts in a week's record (D-174's caveat).
+- The lateral contest-line join runs per game on the `(contest_id, game_id, captured_at)` unique index.
 
 ## Review log
 

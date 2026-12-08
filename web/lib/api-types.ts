@@ -187,6 +187,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/py/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Picks
+         * @description Picks (picks.py): the week's picks, the season's earlier weeks and record, and the week's
+         *     best lines, for the week asked for as `/slate` takes it. Six queries in one wave (budget:
+         *     ≤ 6).
+         */
+        get: operations["get_picks_api_py_picks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/py/slate": {
         parameters: {
             query?: never;
@@ -196,8 +218,9 @@ export interface paths {
         };
         /**
          * Get Slate
-         * @description This Week (slate.py): the week asked for, all three of season, season type and week, or
-         *     with none of them the coming week. Six queries in one wave (budget: ≤ 6).
+         * @description This Week (slate.py): the week asked for, or with none of season, season type and week the
+         *     coming week. Its best lines read your first live contest's lines. Six queries in one wave
+         *     (budget: ≤ 6).
          */
         get: operations["get_slate_api_py_slate_get"];
         put?: never;
@@ -281,6 +304,67 @@ export interface components {
             created: number;
             /** Source */
             source: string;
+        };
+        /** BestContestOut */
+        BestContestOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** BestLineOut */
+        BestLineOut: {
+            away: components["schemas"]["SlateTeamOut"];
+            /**
+             * Best
+             * @enum {string}
+             */
+            best: "market" | "contest";
+            contest: components["schemas"]["BestQuoteOut"] | null;
+            /**
+             * Game Date
+             * Format: date
+             */
+            game_date: string;
+            /** Game Id */
+            game_id: number;
+            home: components["schemas"]["SlateTeamOut"];
+            /** Kickoff At */
+            kickoff_at: string | null;
+            market: components["schemas"]["BestQuoteOut"] | null;
+            /** Neutral Site */
+            neutral_site: boolean;
+            /** Rank */
+            rank: number;
+        };
+        /**
+         * BestLinesOut
+         * @description The week's games still to kick off with a line, ranked (best_lines.py).
+         */
+        BestLinesOut: {
+            contest: components["schemas"]["BestContestOut"] | null;
+            /** Min Edge Pts */
+            min_edge_pts: number | null;
+            /** Rows */
+            rows: components["schemas"]["BestLineOut"][];
+        };
+        /**
+         * BestQuoteOut
+         * @description The model against one line (best_lines.Quote).
+         */
+        BestQuoteOut: {
+            /** Cover Prob */
+            cover_prob: number | null;
+            /** Edge */
+            edge: number | null;
+            /** Qualifies */
+            qualifies: boolean;
+            /** Side */
+            side: ("home" | "away") | null;
+            /** Spread Home */
+            spread_home: number;
+            /** Tier */
+            tier: ("A" | "B" | "C") | null;
         };
         /** ContestCountsOut */
         ContestCountsOut: {
@@ -747,6 +831,168 @@ export interface components {
             /** Top N */
             top_n: boolean;
         };
+        /** PickGameOut */
+        PickGameOut: {
+            away: components["schemas"]["SlateTeamOut"];
+            /** Away Points */
+            away_points: number | null;
+            /** Clock */
+            clock: string | null;
+            /**
+             * Game Date
+             * Format: date
+             */
+            game_date: string;
+            home: components["schemas"]["SlateTeamOut"];
+            /** Home Points */
+            home_points: number | null;
+            /** Id */
+            id: number;
+            /** Kickoff At */
+            kickoff_at: string | null;
+            /** Neutral Site */
+            neutral_site: boolean;
+            /** Period */
+            period: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scheduled" | "in_progress" | "final" | "canceled" | "postponed";
+        };
+        /** PickOut */
+        PickOut: {
+            /** Closing Spread Home */
+            closing_spread_home: number | null;
+            /** Clv */
+            clv: number | null;
+            /** Clv So Far */
+            clv_so_far: number | null;
+            /** Cover At Pick */
+            cover_at_pick: number;
+            /** Cover Now */
+            cover_now: number | null;
+            /** Current Spread Home */
+            current_spread_home: number | null;
+            /** Edge At Pick */
+            edge_at_pick: number;
+            /** Edge Now */
+            edge_now: number | null;
+            game: components["schemas"]["PickGameOut"];
+            /** Line */
+            line: number;
+            /**
+             * Picked At
+             * Format: date-time
+             */
+            picked_at: string;
+            /** Price */
+            price: number;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "won" | "lost" | "push" | "pending" | "void";
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "home" | "away";
+            /** Tier */
+            tier: ("A" | "B" | "C") | null;
+            /** Units */
+            units: number | null;
+        };
+        /** PicksOut */
+        PicksOut: {
+            best_lines: components["schemas"]["BestLinesOut"];
+            current: components["schemas"]["PicksWeekOut"] | null;
+            /** Offseason */
+            offseason: boolean;
+            /** Past Weeks */
+            past_weeks: components["schemas"]["PicksWeekOut"][];
+            /** Season */
+            season: number | null;
+            season_record: components["schemas"]["PicksRecordOut"] | null;
+            /** Season Type */
+            season_type: ("regular" | "postseason") | null;
+            shell: components["schemas"]["ShellOut"];
+            /** Week */
+            week: number | null;
+        };
+        /** PicksRecordOut */
+        PicksRecordOut: {
+            /** Avg Clv */
+            avg_clv: number | null;
+            /** Losses */
+            losses: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /** Units */
+            units: number;
+            /** Voids */
+            voids: number;
+            /** Win Pct */
+            win_pct: number | null;
+            /** Wins */
+            wins: number;
+        };
+        /** PicksWeekOut */
+        PicksWeekOut: {
+            /** Picks */
+            picks: components["schemas"]["PickOut"][];
+            record: components["schemas"]["PicksWeekRecordOut"];
+            /** Season */
+            season: number;
+            /**
+             * Season Type
+             * @enum {string}
+             */
+            season_type: "regular" | "postseason";
+            /** Week */
+            week: number;
+        };
+        /** PicksWeekRecordOut */
+        PicksWeekRecordOut: {
+            /** Avg Clv */
+            avg_clv: number | null;
+            /** Live */
+            live: number;
+            /** Losses */
+            losses: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /** To Play */
+            to_play: number;
+            /** Units */
+            units: number;
+            /** Voids */
+            voids: number;
+            /** Win Pct */
+            win_pct: number | null;
+            /** Wins */
+            wins: number;
+        };
+        /**
+         * ShellBinOut
+         * @description A calibration bin of the shown version's backtest (fractions, as the summary holds them).
+         */
+        ShellBinOut: {
+            /** Count */
+            count: number;
+            /** High */
+            high: number | null;
+            /** Hit Rate */
+            hit_rate: number | null;
+            /** Low */
+            low: number;
+            /** Predicted */
+            predicted: number | null;
+        };
         /** ShellModelOut */
         ShellModelOut: {
             /** Name */
@@ -756,6 +1002,9 @@ export interface components {
         };
         /** ShellOut */
         ShellOut: {
+            /** Calibrated */
+            calibrated: boolean;
+            calibration_bin: components["schemas"]["ShellBinOut"] | null;
             /** Lines Updated At */
             lines_updated_at: string | null;
             model: components["schemas"]["ShellModelOut"] | null;
@@ -870,6 +1119,7 @@ export interface components {
         };
         /** SlateOut */
         SlateOut: {
+            best_lines: components["schemas"]["BestLinesOut"];
             counts: components["schemas"]["SlateCountsOut"];
             /** Games */
             games: components["schemas"]["SlateGameOut"][];
@@ -1418,6 +1668,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    get_picks_api_py_picks_get: {
+        parameters: {
+            query?: {
+                season?: number | null;
+                season_type?: ("regular" | "postseason") | null;
+                week?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PicksOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

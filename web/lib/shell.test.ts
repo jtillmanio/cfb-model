@@ -16,6 +16,8 @@ const FIXTURE: Shell = {
   picks: 9,
   next_season: null,
   next_week: null,
+  calibrated: false,
+  calibration_bin: null,
 };
 
 const EMPTY: Shell = {
@@ -30,6 +32,8 @@ const EMPTY: Shell = {
   picks: null,
   next_season: null,
   next_week: null,
+  calibrated: false,
+  calibration_bin: null,
 };
 
 describe("nav", () => {
