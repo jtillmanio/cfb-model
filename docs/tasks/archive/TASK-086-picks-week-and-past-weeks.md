@@ -1,7 +1,7 @@
 ---
 id: TASK-086
 title: Build Picks › Week and Past weeks
-status: Review
+status: Done
 depends_on: [TASK-085]
 size: M
 model: sonnet
