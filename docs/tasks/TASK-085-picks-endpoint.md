@@ -1,7 +1,7 @@
 ---
 id: TASK-085
 title: Build the /picks endpoint, best lines and the shell's calibration flag
-status: In progress
+status: Review
 depends_on: [TASK-084]
 size: M
 model: opus
@@ -34,12 +34,12 @@ One API call returns everything Picks shows: this week's picks with Picked at, N
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded test DB and the clock at Sat 2026-10-10 2:15 PM ET, `GET /api/py/picks` returns 2026 regular week 6 with the week's 9 market picks sorted by tier (A, B, C), then by edge (largest first), plus the shell block. Each pick has the line and time it was picked at, the current line, CLV (`clv_so_far` marked "so far" before kickoff, `clv` once final), edge and cover now and at the pick, and its status (upcoming, live with score, or final with result and units). Ole Miss @ LSU is picked at +2.5 (Sun 6:10 AM) and is now +3.5 with CLV −1.0 so far. Its edge and cover now equal what `/slate` gives for that game.
-- [ ] AC-2: The response's season record equals the shell's (`model_record`'s newest `to_date` row: 32-24-1 at this clock, with Tulane @ Memphis won). This week's record (W-L-P, live, to play, units) equals what `/slate` returns for week 6.
-- [ ] AC-3: Past weeks lists every earlier week of the season with market picks, newest first, each with its W-L-P, units and picks (line picked at, close, CLV, score, result). Weeks 1–5 add up to 31-24-1 and +4.6u. Asked for week 1, the list is empty. A week with no picks returns an empty pick list and still lists the earlier weeks.
-- [ ] AC-4: At Thu 2026-10-08 10:00 PM ET, best lines (on `/picks` and on `/slate` for week 6, the same rows) are ranked by the better line's cover %. Each row has the bet (side and line), its source (`market`, or the contest with its name), cover %, edge, tier (only when it clears the version's rules), and the other source's line and cover. Texas vs Oklahoma is #1 at OU +7 from the Splash work league, with the market's OU +6.5 alongside. Ole Miss @ LSU carries both its market line and its contest line (LSU −3). The rules' minimum edge is in the response. Games with no line (Furman @ Clemson) and NFL games are absent.
-- [ ] AC-5: Every screen response's shell carries `calibrated`. On the seeded fixture it's false (the v1.0 summary's calibration gate is `fail`) and names the quoted bin. With the gate set to `pass` in a test it's true. With no published summary it's false. A test checks `/slate`, `/picks` and the contest page.
-- [ ] AC-6: `/picks` runs at most 6 queries in one wave. `/slate` stays within 6, or the reason it needs more is written in `docs/02-architecture.md` › Non-functional requirements. Both reject a missing or bad JWT, and `web/lib/api-types.ts` is regenerated (TASK-052's drift check passes).
+- [x] AC-1: Given the seeded test DB and the clock at Sat 2026-10-10 2:15 PM ET, `GET /api/py/picks` returns 2026 regular week 6 with the week's 9 market picks sorted by tier (A, B, C), then by edge (largest first), plus the shell block. Each pick has the line and time it was picked at, the current line, CLV (`clv_so_far` marked "so far" before kickoff, `clv` once final), edge and cover now and at the pick, and its status (upcoming, live with score, or final with result and units). Ole Miss @ LSU is picked at +2.5 (Sun 6:10 AM) and is now +3.5 with CLV −1.0 so far. Its edge and cover now equal what `/slate` gives for that game.
+- [x] AC-2: The response's season record equals the shell's (`model_record`'s newest `to_date` row: 32-24-1 at this clock, with Tulane @ Memphis won). This week's record (W-L-P, live, to play, units) equals what `/slate` returns for week 6.
+- [x] AC-3: Past weeks lists every earlier week of the season with market picks, newest first, each with its W-L-P, units and picks (line picked at, close, CLV, score, result). Weeks 1–5 add up to 31-24-1 and +4.6u. Asked for week 1, the list is empty. A week with no picks returns an empty pick list and still lists the earlier weeks.
+- [x] AC-4: At Thu 2026-10-08 10:00 PM ET, best lines (on `/picks` and on `/slate` for week 6, the same rows) are ranked by the better line's cover %. Each row has the bet (side and line), its source (`market`, or the contest with its name), cover %, edge, tier (only when it clears the version's rules), and the other source's line and cover. Texas vs Oklahoma is #1 at OU +7 from the Splash work league, with the market's current line at that clock (OU +6, the Thu 9:02 PM pull) alongside, and the contest line's cover % above the market's. Ole Miss @ LSU carries both its market line and its contest line (LSU −3). The rules' minimum edge is in the response. Games with no line (Furman @ Clemson) and NFL games are absent.
+- [x] AC-5: Every screen response's shell carries `calibrated`. On the seeded fixture it's false (the v1.0 summary's calibration gate is `fail`) and names the quoted bin. With the gate set to `pass` in a test it's true. With no published summary it's false. A test checks `/slate`, `/picks` and the contest page.
+- [x] AC-6: `/picks` runs at most 6 queries in one wave. `/slate` stays within 6, or the reason it needs more is written in `docs/02-architecture.md` › Non-functional requirements. Both reject a missing or bad JWT, and `web/lib/api-types.ts` is regenerated (TASK-052's drift check passes).
 
 ## Out of scope
 
@@ -71,9 +71,14 @@ One API call returns everything Picks shows: this week's picks with Picked at, N
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Candidate decision: the calibration flag and its quoted bin, the best-lines shape and tie rule, best-line tiers from the rules at that line (unlike D-186's contest tier); amends D-156's shell fields → docs/decisions.md (approved at plan)
+- Candidate decision: the calibration flag and its quoted bin, the best-lines shape and tie rule, best-line tiers from the rules at that line (unlike D-186's contest tier); amends D-156's shell fields → docs/decisions.md § D-190 (approved at plan)
 - 02 › Components › 2's shell field list gains `calibrated` and `calibration_bin` → docs/02-architecture.md § Components (approved at plan)
 - 04 § 9.4's note that the fixture's failing bins must hold under 100 picks is stale since TASK-084 (520 and 310 picks, gate `fail`) → docs/04-model.md § 9.4 (approved at plan)
+- `/picks`' response shape (`PicksOut`) for the Picks screen: sort, CLV fields, records, past weeks, null past-pick ranks, week 0 → docs/tasks/TASK-086-picks-week-and-past-weeks.md § Context
+- The label's source (`shell.calibrated`, `shell.calibration_bin`) and `best_lines`' shape for the Best lines board; the fixture's Thursday market line is OU +6, not the design's +6.5 → docs/tasks/TASK-087-best-lines-and-uncalibrated-label.md § Context
+- Schema review: the best lines' default contest (your first live one, D-175) isn't filtered by season or sport, so a last-season contest first would show no contest lines → docs/decisions.md § D-190 (Revisit if, with M8.7's default-contest setting)
+- `model_record` reads no clock, so under a fixture time a pick stamped after it counts in a week's record (D-174's caveat) → docs/decisions.md § D-190 (Revisit if)
+- `web/e2e/contest.spec.ts:405` flaked once in the full e2e run (passed 4 of 4 serially); this branch changes no Contest web code → not tracked: already tracked in docs/tasks/TASK-087-best-lines-and-uncalibrated-label.md § Context (from TASK-084)
 
 ## Plan
 
@@ -106,7 +111,11 @@ Approved by the owner 2026-12-08.
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+- Verify R1: typecheck, lint, db:check, test (pytest 1284, Vitest 665 + 21), build PASS; e2e 111 passed, 1 FAIL `contest.spec.ts:405` desktop, the known pre-existing flake (4 of 4 passed serially) → PASS
+- Audit R1 PASS (every AC proven, each test fails against the pre-task code; minor: "edge and cover at the pick" asserted for Ole Miss alone → every week-6 pick now checked, b1d8d6d)
+- Spec R1 CHANGES: AC-4 SPEC GAP ("OU +6.5" is the design's Saturday line; the fixture's at Thu 10 PM is OU +6) → the owner approved the AC rewrite. Notes: `slate.test.tsx` needed no change (no web file builds a whole slate object); the planner reads `contest_lines` through `(contest_id, period)`, not the unique key the plan's Risks named, and the test asserts the read is your contest's alone
+- Schema R1 APPROVE, 4 MINOR: the weekly record read ran past the asked week → bounded, with a failing-first test (9401971); the picks plan test now asserts the index by game, and the record test says it reads by version; week 0 among past weeks kept and documented (its picks count in the season); default contest not season-filtered → D-190's Revisit if
+- Spec R2 APPROVE (AC-4 rewritten by the owner; the review fixes checked; close-out check: 8 follow-ups placed or tracked, task list M7.1 ticked, no roadmap tick)
 
 ## Blocked
 
@@ -114,7 +123,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 1 (one known flake)
+- Review rounds: 2 (spec R1 CHANGES on AC-4's prose → R2 APPROVE; schema R1 APPROVE); audit 1
+- First-pass AC FAILs: 0 (AC-4: a SPEC GAP in its prose, rewritten by the owner)
+- Plan revisions after approval: 0
