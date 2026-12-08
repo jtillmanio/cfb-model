@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { COLD_PREVIEW_URL, SWITCH_API_URL, SWITCH_WEB_URL } from "./test-env";
+import { COLD_PREVIEW_URL } from "./test-env";
 
 // Picks (S-07, TASK-086) on the seeded fixture at the Picks clock (Sat 2026-10-10 2:15 PM ET,
 // playwright.config.ts): Week 6 has 9 picks (one final, two live, six to play) and weeks 1 to 5
@@ -293,48 +293,5 @@ test.describe("States (AC-5)", () => {
   });
 });
 
-// One switch server, so these run one at a time in the desktop project only.
-test.describe("API switched off and on (AC-5)", () => {
-  test.describe.configure({ mode: "serial" });
-  test.skip(({ viewport }) => (viewport?.width ?? 0) < 1280, "one switch server: desktop only");
-
-  async function control(request: import("@playwright/test").APIRequestContext, action: "up" | "down") {
-    expect((await request.post(`${SWITCH_API_URL}/__e2e/${action}`)).ok()).toBe(true);
-  }
-
-  async function apiCalls(request: import("@playwright/test").APIRequestContext): Promise<number> {
-    return ((await (await request.get(`${SWITCH_API_URL}/__e2e/count`)).json()) as { count: number }).count;
-  }
-
-  test.afterEach(async ({ request }) => {
-    await control(request, "up");
-  });
-
-  test("a page load makes exactly one server-side API call", async ({ page, request }) => {
-    const before = await apiCalls(request);
-    await openWeek(page, `${SWITCH_WEB_URL}/picks`);
-    await page.waitForLoadState("networkidle");
-    expect((await apiCalls(request)) - before).toBe(1);
-  });
-
-  test("with the API stopped it shows API unreachable inside the shell and no picks, and Retry loads them", async ({
-    page,
-    request,
-  }) => {
-    await control(request, "down");
-    await page.goto(`${SWITCH_WEB_URL}/picks`);
-
-    const alert = page.getByRole("alert").filter({ hasText: "Couldn't reach the server" });
-    await expect(alert).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1, name: "Picks" })).toBeVisible();
-    // D-096: no saved copies, so no picks and no saved-copy sentence.
-    await expect(page.locator(ROW)).toHaveCount(0);
-    await expect(page.getByText(/saved copy/i)).toHaveCount(0);
-    await expect(page.getByRole("banner")).toContainText("Can't reach the server");
-
-    await control(request, "up");
-    await alert.getByRole("button", { name: "Retry" }).click();
-    await expect(page.locator(ROW).first()).toBeVisible();
-    await expect(alert).toHaveCount(0);
-  });
-});
+// The two switch-server tests for Picks (one server-side call; the API-stopped state with Retry)
+// live in shell.spec.ts beside the shell's, so the specs sharing the switch server never run at once.
