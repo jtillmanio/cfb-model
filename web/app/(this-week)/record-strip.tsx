@@ -22,7 +22,7 @@ const SEGMENT: Record<StripState, string> = {
   to_play: "bg-transparent border-input",
 };
 
-export function Segments({ strip }: { strip: RecordStrip }) {
+export function Segments({ strip }: { strip: Pick<RecordStrip, "segments"> }) {
   return (
     <span data-slot="strip-segments" className="flex flex-none gap-0.5">
       {strip.segments.map((segment, i) => (

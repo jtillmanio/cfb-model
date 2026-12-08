@@ -74,6 +74,7 @@ class SlateTeamOut(BaseModel):
     color: str | None
     logo_url: str | None  # D-146
     division: str | None  # `fbs`, `fcs`, … that season (D-047)
+    conference: str | None  # that season's (`team_seasons`); Picks' conference filter (TASK-086)
     rank: int | None  # the shown version's rank entering the week; FBS only
 
 
@@ -271,7 +272,7 @@ def _team_columns(side: str, team: str, season: str, rank: str) -> str:
         f"{team}.id AS {side}_id, {team}.school AS {side}_school,"
         f" {team}.abbreviation AS {side}_abbreviation, {team}.color AS {side}_color,"
         f" {team}.logo_url AS {side}_logo_url, {season}.division AS {side}_division,"
-        f" {rank}.rank AS {side}_rank"
+        f" {season}.conference AS {side}_conference, {rank}.rank AS {side}_rank"
     )
 
 
@@ -489,7 +490,9 @@ def _model(
 def _team(row: Row[Any], side: str) -> SlateTeamOut:
     return SlateTeamOut(**{
         name: getattr(row, f"{side}_{name}")
-        for name in ("id", "school", "abbreviation", "color", "logo_url", "division", "rank")
+        for name in (
+            "id", "school", "abbreviation", "color", "logo_url", "division", "conference", "rank",
+        )
     })  # fmt: skip
 
 

@@ -1,14 +1,14 @@
 ---
 id: TASK-086
 title: Build Picks › Week and Past weeks
-status: Ready
+status: In progress
 depends_on: [TASK-085]
 size: M
 model: sonnet
 autonomy: unattended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 8b9a1c6
 ---
 
 # TASK-086 — Build Picks › Week and Past weeks
@@ -66,9 +66,26 @@ The Picks screen lists this week's picks, best first, each showing the line it w
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Step Picks through weeks (picker needs a weeks list on `/picks`) (approved at plan) → docs/tasks/ new Draft task and `docs/08-tasklist.md`
+- Candidate decision: URL tabs for Picks; `conference` on `SlateTeamOut` (approved at plan) → docs/decisions.md
+- Best lines tab slots into Picks' tab bar (approved at plan) → docs/tasks/TASK-087-*.md § Context
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+_Approved by the owner at the plan gate (2026-12-08)._
+
+1. **API: conference.** Add `conference: str | None` to `SlateTeamOut` (`slate.py`'s game SQL and `picks.py` `_team_columns`/`_team`), regenerate `web/lib/api-types.ts`; pytest first. No new query, no schema change.
+2. **`web/lib/picks.ts`** (tests first): row view models, sort, the four filters, row text via `format.ts`, record strip, past-week headers.
+3. **`getPicks`** in `web/lib/api.ts`; `web/app/picks/page.tsx` (one call, wake note, error state inside the shell), `loading.tsx` at the loaded size, `error.tsx`.
+4. **Components:** `week-picks.tsx` (client filter island; mobile filter sheet as a popover with a count on the button), `picks-record-strip.tsx`, `past-weeks.tsx` (`<details>` per week, week-1 empty state), the `nopicks` state, URL tabs (`?tab=past`; Best lines is TASK-087's, not drawn).
+5. **Perf:** `picks` route in `scripts/perf/routes.mjs`; budget from this PR's fixture run into `budget.json` and `docs/02-architecture.md` after the first run.
+6. **Week:** static shell label (no picker: `/picks` has no weeks list); a week is asked by `?season=&week=[&type=]`.
+
+**Files:** python `slate.py`, `picks.py`, `tests/test_api_picks.py`; web `lib/api-types.ts`, `lib/api.ts`, `lib/picks.ts`, `lib/picks.test.ts`, `app/picks/{page,loading,error,week-picks,past-weeks,picks-filters,picks-record-strip}.tsx`, `week-picks.test.tsx`, `past-weeks.test.tsx`, `e2e/picks.spec.ts`; `scripts/perf/routes.mjs`, `budget.json`; `docs/02-architecture.md`.
+
+**Tests:** one named vitest/pytest test per AC; e2e covers the Ole Miss row and the tier filter at 390 and 1440.
+
+**Risks:** budget needs this PR's own fixture run (first push has the route without a budget).
 
 ## Review log
 

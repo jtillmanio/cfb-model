@@ -286,7 +286,7 @@ def test_each_team_carries_its_chip_and_its_rank_entering_the_week(
     assert len(teams) == 108
     for team in teams:
         assert set(team) == {
-            "id", "school", "abbreviation", "color", "logo_url", "division", "rank",
+            "id", "school", "abbreviation", "color", "logo_url", "division", "conference", "rank",
         }  # fmt: skip
         assert team["rank"] == ranks.get(team["id"])
     osu = _game(body, "PUR", "OSU")["home"]
