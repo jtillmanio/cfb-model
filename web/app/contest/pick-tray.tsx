@@ -3,6 +3,7 @@
 import { ArrowLeftRight, Check, ChevronUp, CircleAlert, Copy, Lock, Plus, Sparkles, X } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 
+import { CoverPercent } from "@/components/cover-percent";
 import {
   applyTap,
   type ContestEntry,
@@ -164,6 +165,7 @@ export function ContestPicks({
         onDismiss={() => setNotice(null)}
         onTap={tap}
         onFill={fill}
+        calibrated={calibrated}
       />
     </div>
   );
@@ -180,6 +182,7 @@ function PickTray({
   onDismiss,
   onTap,
   onFill,
+  calibrated,
 }: {
   games: readonly ContestGame[];
   entries: readonly ContestEntry[];
@@ -192,6 +195,8 @@ function PickTray({
   onDismiss: () => void;
   onTap: (game: ContestGame, side: Side) => void;
   onFill: () => void;
+  /** `shell.calibrated`: the tray's cover % is underlined while it is false. */
+  calibrated: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
@@ -314,7 +319,15 @@ function PickTray({
               </p>
               <p className="flex items-start gap-2 text-label text-muted-foreground">
                 <Sparkles aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                {card.why}
+                {card.whyParts ? (
+                  <span>
+                    {card.whyParts.before}
+                    <CoverPercent text={card.whyParts.cover} calibrated={calibrated} />
+                    {card.whyParts.after}
+                  </span>
+                ) : (
+                  card.why
+                )}
               </p>
               <div className="flex flex-wrap items-center gap-2 border-t pt-2">
                 {card.locked ? (

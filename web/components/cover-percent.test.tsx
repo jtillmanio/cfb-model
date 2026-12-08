@@ -99,11 +99,12 @@ describe("one helper", () => {
   // after) is raw text unless the file renders it through CoverPercent: any component that reads
   // a formatted cover value must use the helper (a cover cell is not the only place one appears).
   it("renders every formatted cover value, wherever it sits, through CoverPercent", () => {
-    const READS = /\brow\.cover\b|cover\.(?:was|now|text)|coverText\(|nextBestText\(|formatCoverPct\(|row\.other\.cover/;
+    const READS = /\brow\.cover\b|cover\.(?:was|now|text)|coverText\(|nextBestText\(|formatCoverPct\(|row\.other\.cover|whyParts/;
     const readers = files.filter((f) => READS.test(f.text) && f.name !== "components/cover-percent.tsx");
-    // The five renderers today; a new one that reads a formatted cover must join this list and the helper.
+    // The six renderers today; a new one that reads a formatted cover must join this list and the helper.
     expect(readers.map((f) => f.name).sort()).toEqual([
       "app/(this-week)/slate.tsx",
+      "app/contest/pick-tray.tsx",
       "app/contest/ranked-slate.tsx",
       "app/contest/repaste-diff.tsx",
       "app/picks/best-lines.tsx",

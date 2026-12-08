@@ -27,7 +27,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function renderPicks(games: ContestGame[] = weekGames("thu"), entries: ContestEntry[] = weekPage().entries) {
+function renderPicks(
+  games: ContestGame[] = weekGames("thu"),
+  entries: ContestEntry[] = weekPage().entries,
+  calibrated = false,
+) {
   render(
     <ContestPicks
       contestId={1}
@@ -36,7 +40,7 @@ function renderPicks(games: ContestGame[] = weekGames("thu"), entries: ContestEn
       picks={4}
       now={weekPage().now}
       minEdgePts={2.5}
-      calibrated={false}
+      calibrated={calibrated}
       games={games}
       entries={entries}
     />,
@@ -65,6 +69,20 @@ describe("AC-3: what the tray reads", () => {
       "Model #1",
       "Your call",
     ]);
+  });
+
+  it("underlines the tray's cover % while uncalibrated and not once calibrated (TASK-087 AC-5)", () => {
+    renderPicks();
+    const covers = tray().querySelectorAll("[data-slot=tray-card] [data-cover-pct]");
+    expect(covers.length).toBeGreaterThan(0);
+    expect(covers[0].textContent).toBe("64%");
+    expect(covers[0].className).toContain("decoration-dotted");
+    cleanup();
+    renderPicks(weekGames("thu"), weekPage().entries, true);
+    const calibrated = tray().querySelectorAll("[data-slot=tray-card] [data-cover-pct]");
+    expect(calibrated[0].textContent).toBe("64%");
+    expect(calibrated[0].className).not.toContain("decoration-dotted");
+    expect(tray().textContent).toContain("Model's #1 pick · 64% to cover");
   });
 
   it("offers the model's next picks in the open slots and fills them", async () => {

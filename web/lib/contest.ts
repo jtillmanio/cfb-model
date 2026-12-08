@@ -818,6 +818,8 @@ export type TrayCard = {
   /** `Locked in at OU +7 · Thu 9:14 PM` */
   lockedIn: string;
   why: string;
+  /** `why` split around its cover %, so the tray can label that number; null when it has none. */
+  whyParts: { before: string; cover: string; after: string } | null;
   /** `Switch to TEX −7` */
   switchLabel: string;
   switchTo: Side;
@@ -830,12 +832,19 @@ export function trayCard(game: ContestGame, entry: ContestEntry, picks: number):
   const other: Side = entry.side === "home" ? "away" : "home";
   const outside = `Not in model's top ${picks} · `;
   let why: string;
+  let whyParts: TrayCard["whyParts"] = null;
   if (match) {
-    why = `Model's #${game.rank} pick · ${formatCoverPct(game.model!.cover_prob)} to cover`;
+    whyParts = { before: `Model's #${game.rank} pick · `, cover: formatCoverPct(game.model!.cover_prob), after: " to cover" };
+    why = whyParts.before + whyParts.cover + whyParts.after;
   } else if (against) {
     why = `Model has the other side (${sideLabel(game, game.model!.side)})`;
   } else if (game.model) {
-    why = `${outside}Model ranks it #${game.rank} · ${formatCoverPct(game.model.cover_prob)} to cover`;
+    whyParts = {
+      before: `${outside}Model ranks it #${game.rank} · `,
+      cover: formatCoverPct(game.model.cover_prob),
+      after: " to cover",
+    };
+    why = whyParts.before + whyParts.cover + whyParts.after;
   } else {
     const gap = game.market_gap;
     const better =
@@ -860,6 +869,7 @@ export function trayCard(game: ContestGame, entry: ContestEntry, picks: number):
         ? `Saving ${entryLine(game, entry)}…`
         : `Locked in at ${entryLine(game, entry)} · ${when(entry.created_at)}`,
     why,
+    whyParts,
     switchLabel: `Switch to ${sideLabel(game, other)}`,
     switchTo: other,
     locked: game.locked,
