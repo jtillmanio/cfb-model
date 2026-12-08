@@ -364,6 +364,28 @@ def test_purdue_at_ohio_state_is_live_and_frozen_at_kickoff(
     assert body["pick"]["line"] == -27.5
 
 
+def test_a_run_finished_after_kickoff_stays_out_of_the_history(db_conn: Connection):
+    """Point-in-time (hard rule 4): a run of the shown version that finishes after Purdue @ Ohio
+    State's kickoff (16:00Z) but before the clock (18:15Z) is not part of the game's pregame
+    history, so the history keeps the one prediction The Number came from."""
+    game_id = _id(db_conn, "2026-w6-pur-osu")
+    now = datetime.fromisoformat(SLATE_NOW)
+    before = game.load(db_conn, game_id, now)
+    assert before is not None
+    (shown,) = before.predictions
+    version_id = db_conn.execute(
+        text("SELECT model_version_id FROM model_runs WHERE id = :r"), {"r": shown.run_id}
+    ).scalar_one()
+    late = m.run(
+        db_conn, version_id, 6, m.utc(2026, 10, 10, 16, 30), finished_at=m.utc(2026, 10, 10, 17)
+    )
+    m.prediction(db_conn, late, version_id, game_id)
+    after = game.load(db_conn, game_id, now)
+    assert after is not None
+    assert [p.run_id for p in after.predictions] == [shown.run_id]
+    assert after.model == before.model
+
+
 def test_unlv_at_boise_state_is_final_with_its_cover(
     client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, db_conn: Connection
 ):

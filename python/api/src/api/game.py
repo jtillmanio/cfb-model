@@ -13,12 +13,11 @@
   the cutoff.
 - **Lines:** every pull captured by the clock, oldest first, priced like `game_market`, as
   `/slate` lists them: a pull after kickoff stays in the history, while The Number reads the
-  close. A final
-  game in a week before the coming week, or any final game in the off-season, is past (D-163): it
-  returns its opening and closing lines only, as This Week draws it.
-- **Histories:** the version's predictions of the game from runs finished by the clock and
-  before the cutoff, oldest first, and its market pick rows made by the clock and before the
-  cutoff, passes marked (D-140): nothing after kickoff (hard rule 4).
+  close. A final game in a week before the coming week, or any final game in the off-season, is
+  past (D-163): it returns its opening and closing lines only, as This Week draws it.
+- **Histories:** the version's predictions of the game from runs finished by the clock and by
+  the cutoff (as The Number's), oldest first, and its market pick rows made by the clock and
+  before the cutoff, passes marked (D-140): nothing after kickoff (hard rule 4).
 - **Drivers** (D-139): `Home field` and `<input label>: home|away offense vs home|away defense`,
   parsed into the input and each side's team. Any other label comes back as `other`.
 - **Distribution:** the run's empirical margin, else a normal one at the prediction's σ (as
