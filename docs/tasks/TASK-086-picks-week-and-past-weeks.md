@@ -1,7 +1,7 @@
 ---
 id: TASK-086
 title: Build Picks › Week and Past weeks
-status: In progress
+status: Review
 depends_on: [TASK-085]
 size: M
 model: sonnet
@@ -33,11 +33,11 @@ The Picks screen lists this week's picks, best first, each showing the line it w
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `/picks` opens on "Week 6 · 9" with the 9 picks in the response's order (tier, then edge). Each row shows the pick, Picked at (line and time), Now (line, marked when it moved), CLV ("so far" before kickoff), Edge now beside Edge at pick, and Cover now beside Cover at pick, all formatted by `format.ts`. The Ole Miss row reads MISS +2.5, picked Sun 6:10 AM, now +3.5 (moved), CLV −1.0 so far.
-- [ ] AC-2: A live pick shows its score and clock and is never shown as lost. A final pick shows its score, result marker and units. The record strip shows the season's W-L-P, win % against the 52.4% break-even, units, ROI and avg CLV, plus this week's record, each equal to the response's values.
-- [ ] AC-3: The tier, conference, favorite/underdog and home/away filters leave exactly the picks that match (choosing tier C leaves the response's tier-C picks). On a phone the filters open in a sheet (`Picks Mobile.dc.html` `sheet`), with their count on the button.
-- [ ] AC-4: Past weeks lists one collapsible group per earlier week, newest first, each header with its W-L-P and units. Opening Week 5 lists its picks with line picked at, close, CLV, score and result. Asked for week 1, Past weeks shows C7d's empty state (C7h on a phone).
-- [ ] AC-5: A week with no picks shows the App States `nopicks` state. `loading.tsx` draws the skeleton at the loaded size (C7a, C7e), and a failed call draws the error state inside the shell with no saved copy (C7b, C7f).
+- [x] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `/picks` opens on "Week 6 · 9" with the 9 picks in the response's order (tier, then edge). Each row shows the pick, Picked at (line and time), Now (line, marked when it moved), CLV ("so far" before kickoff), Edge now beside Edge at pick, and Cover now beside Cover at pick, all formatted by `format.ts`. The Ole Miss row reads MISS +2.5, picked Sun 6:10 AM, now +3.5 (moved), CLV −1.0 so far.
+- [x] AC-2: A live pick shows its score and clock and is never shown as lost. A final pick shows its score, result marker and units. The record strip shows the season's W-L-P, win % against the 52.4% break-even, units, ROI and avg CLV, plus this week's record, each equal to the response's values.
+- [x] AC-3: The tier, conference, favorite/underdog and home/away filters leave exactly the picks that match (choosing tier C leaves the response's tier-C picks). On a phone the filters open in a sheet (`Picks Mobile.dc.html` `sheet`), with their count on the button.
+- [x] AC-4: Past weeks lists one collapsible group per earlier week, newest first, each header with its W-L-P and units. Opening Week 5 lists its picks with line picked at, close, CLV, score and result. Asked for week 1, Past weeks shows C7d's empty state (C7h on a phone).
+- [x] AC-5: A week with no picks shows the App States `nopicks` state. `loading.tsx` draws the skeleton at the loaded size (C7a, C7e), and a failed call draws the error state inside the shell with no saved copy (C7b, C7f).
 - [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Colours, type and spacing come from tokens only (`web/components/tokens-only.test.ts` passes). `scripts/perf/routes.mjs` has a `picks` route and `budget.json` its budget from this PR's fixture run (02 › Performance checks). `web/e2e/picks.spec.ts` checks AC-1's Ole Miss row and the tier filter at 390 and 1440.
 
 ## Out of scope
@@ -66,10 +66,12 @@ The Picks screen lists this week's picks, best first, each showing the line it w
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Step Picks through weeks (picker needs a weeks list on `/picks`) (approved at plan) → docs/tasks/ new Draft task and `docs/08-tasklist.md`
-- Filters on Past weeks (the board draws the filter row there too, with an "N of M picks match filters" footer per week); this task filters the Week tab only (found at spec review) → same new Draft task as the week stepper
-- Candidate decision: URL tabs for Picks; `conference` on `SlateTeamOut`; filters on the Week tab only; 44px controls at every width over the board's 32px (D-176 precedent) (approved at plan; last two added at spec review) → docs/decisions.md
-- Best lines tab slots into Picks' tab bar (approved at plan) → docs/tasks/TASK-087-*.md § Context
+- Step Picks through weeks (the picker needs a weeks list on `/picks`; this task shows a static week label) (approved at plan) → docs/tasks/TASK-093-picks-week-stepper-and-past-weeks-filters.md (new, Draft) and `docs/08-tasklist.md` § M7 (row M7.9)
+- Filters on Past weeks (the board draws the filter row there too, with an "N of M picks match filters" footer per week; this task filters the Week tab only) (found at spec review) → docs/tasks/TASK-093-picks-week-stepper-and-past-weeks-filters.md (new, Draft) § Context
+- Candidate decision: URL tabs for Picks; `conference` on `SlateTeamOut`; filters on the Week tab only; 44px controls at every width over the board's 32px (D-176 precedent) (approved at plan; the last two added at spec review) → docs/decisions.md § D-191
+- Best lines tab slots into Picks' tab bar (approved at plan) → docs/tasks/TASK-087-best-lines-and-uncalibrated-label.md § Context
+- API tests for the two untested `conference` paths (a team with no `team_seasons` row returns null; `/contest` projects `conference`), both minor, from schema review → not tracked: optional; the shared `slate._team` is covered by `test_api_slate.py`, and the null path is covered web-side as "Other"
+- Record strip and tabs omit what the board draws: a "Track record" link, the "This week" time label, phone quick chips beside the Filters button, and a footer / tab count that follows the filters (found at UI review) → not tracked: small design deviations the owner can accept or send back at review; the strip's figures follow TASK-085's "season to date"
 
 ## Plan
 
@@ -92,13 +94,15 @@ _Approved by the owner at the plan gate (2026-12-08)._
 
 _Filled by /implement-task. One line per round._
 
+Verify R1 FAIL (perf budget key) → R2 PASS, PASS again after the review fixes (137 e2e, 718 web, 1288 pytest) | Audit R1 gap (AC-2 strip figures unproven at component level) → R2 PASS | Spec R1 CHANGES (Past weeks filters untracked) → R2 APPROVE | Schema R1 APPROVE | UI R1 CHANGES (doubled team name, strip crowded at 768) → R2 CHANGES (two-digit Past weeks labels clipped at 768) → fixed in 015cf58 and covered by an e2e check that fails on the old columns; not re-reviewed by the ui-verifier (the 2-round limit was spent; the owner can re-check at 768 on Past weeks)
+
 ## Blocked
 
 _Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2 (R1 failed on `perf.test.ts` for the missing `picks` budget key, fixed with the empty placeholder; R2 PASS, and PASS again after the review fixes)
+- Review rounds: 2 (UI ended on a fix verified by e2e only)
+- First-pass AC FAILs: 0 at test-runner; the UI reviewer found 2 layout defects
+- Plan revisions after approval: 6 (`picks-page.tsx`, `picks-fixture.ts` and `picks-record-strip.test.tsx` added; `Segments` prop widened; fixtures given `conference: null`; `TeamChip hideName`)
