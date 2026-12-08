@@ -570,6 +570,32 @@ def test_the_ranking_puts_a_game_with_no_model_last():
     assert [x.key for x in best_lines.ranked(lines)] == [3, 4, 2, 1]
 
 
+def test_the_records_are_read_through_the_asked_week_alone(db_conn: Connection):
+    """Asked for week 2, a later week's picks aren't listed or graded week by week: the record read
+    returns week 1 and 2's rows, and the season to date (the shell's rule, through week 3)."""
+    version, run = _week(db_conn)
+    book = m.book(db_conn)
+    for week in (1, 2, 3):
+        home, away = m.team(db_conn, f"rec-home-{week}"), m.team(db_conn, f"rec-away-{week}")
+        kickoff = NOW - timedelta(days=21 - 7 * week)
+        game = m.game(db_conn, home, away, kickoff, week=week)
+        snapshot = m.line(db_conn, game, book, kickoff - timedelta(days=2), -3.0)
+        prediction = m.prediction(db_conn, run, version, game)
+        m.pick(db_conn, prediction, version, game, snapshot, kickoff - timedelta(days=1),
+               side="home", line=-3.0)  # fmt: skip
+    asked = (m.SEASON, "regular", 2)
+    sql, params = picks.queries(NOW, m.SPORT, asked)["record"]
+
+    rows = db_conn.execute(sql, dict(params)).all()
+
+    assert sorted((r.breakdown, r.week) for r in rows) == [
+        ("to_date", 3), ("week", 1), ("week", 2)
+    ]  # fmt: skip
+    got = picks.load(db_conn, NOW, m.SPORT, asked)
+    assert [w.week for w in got.past_weeks] == [1]
+    assert got.season_record is not None and got.season_record.wins == 3
+
+
 # AC-6
 
 
@@ -624,10 +650,21 @@ def test_the_picks_and_records_are_read_for_the_shown_version_alone(
     db_conn: Connection, name: str
 ):
     """The views' version filter applies at every picks scan, through an index, so no other
-    version's picks are graded first (.claude/rules/database.md › Views & queries)."""
+    version's picks are graded first (.claude/rules/database.md › Views & queries). The record
+    is read for the version, as the shell's is (TASK-083): model_record's window isn't partitioned
+    by season."""
     scans = m.scans(_plan(db_conn, name), "picks")
     assert scans
     for node in scans:
         assert node["Node Type"] != "Seq Scan", node
         applied = " ".join(node.get(k, "") for k in ("Index Cond", "Recheck Cond", "Filter"))
         assert "model_version_id" in applied, node
+
+
+def test_the_picks_are_read_for_the_seasons_games_through_the_week(db_conn: Connection):
+    """The picks read reaches the picks index by game: the season's games through the week."""
+    scans = m.scans(_plan(db_conn, "picks"), "picks")
+    assert scans
+    for node in scans:
+        cond = node.get("Index Cond") or node.get("Recheck Cond") or ""
+        assert "model_version_id" in cond and "game_id" in cond, node

@@ -120,7 +120,9 @@ def _team_columns(side: str, team: str, season: str) -> str:
     )
 
 
-# The season's games up to the week: the regular season before the postseason.
+# The season's games up to the week: the regular season before the postseason. Week 0 is in:
+# its picks count in the season's record, so its week is one of the earlier weeks (the route
+# can't ask for it, as `/slate`'s can't, but week 1's past weeks list it).
 _UP_TO_WEEK = """g.sport_id = :sport
         AND g.season = (SELECT season FROM slate_week)
         AND g.season_type IN ('regular', 'postseason')
@@ -158,8 +160,10 @@ PICKS_SQL = text(
 )
 
 # The season's weekly rows through the week, and the season to date: the newest week's to-date
-# row (the shell's rule, TASK-083), so no other week's to-date row is graded. Version, season and
-# breakdown are grouping columns, which Postgres applies below the view's GROUP BY.
+# row (the shell's rule, TASK-083, whichever week is asked), so no other week's to-date row is
+# graded. Version, season, breakdown and week are grouping columns, which Postgres applies below
+# the view's GROUP BY; the view's window isn't partitioned by season, so the version's picks are
+# read as the shell's record reads them.
 RECORD_SQL = text(
     f"""{slate._PREFIX},
     newest AS (
@@ -178,6 +182,9 @@ RECORD_SQL = text(
     WHERE r.model_version_id = (SELECT id FROM shown)
         AND r.season = (SELECT season FROM slate_week)
         AND r.breakdown = 'week'
+        AND (r.season_type = 'postseason', r.week) <= (
+            (SELECT season_type FROM slate_week) = 'postseason', (SELECT week FROM slate_week)
+        )
     UNION ALL
     SELECT r.breakdown, r.season_type, r.week, r.wins, r.losses, r.pushes, r.voids, r.win_pct,
         r.units, r.roi_pct, r.avg_clv
