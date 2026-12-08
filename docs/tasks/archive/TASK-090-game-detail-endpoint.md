@@ -1,7 +1,7 @@
 ---
 id: TASK-090
 title: Build the /games/{id} endpoint
-status: Review
+status: Done
 depends_on: []
 size: M
 model: opus
