@@ -115,6 +115,32 @@ def test_ole_miss_is_picked_at_2_5_and_reads_clv_minus_1_so_far(
     assert (miss["result"], miss["units"]) == ("pending", None)
 
 
+def test_each_picks_edge_and_cover_at_the_pick_are_the_stored_picks(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, db_conn: Connection
+):
+    """The pick's own numbers (`pick_outcomes`), its edge turned to the side picked."""
+    body = _get(client, make_token, monkeypatch)
+    stored = {
+        r.game_id: r
+        for r in db_conn.execute(
+            text(
+                "SELECT o.game_id, o.side, o.edge_pts, o.model_prob, o.line FROM pick_outcomes o"
+                " JOIN games g ON g.id = o.game_id"
+                f" WHERE o.model_version_id = ({SEEDED_V1}) AND o.is_current"
+                " AND o.line_source = 'market' AND g.season = 2026 AND g.week = 6"
+            )
+        )
+    }
+
+    assert len(stored) == len(body["current"]["picks"]) == 9
+    for p in body["current"]["picks"]:
+        row = stored[p["game"]["id"]]
+        assert (p["side"], p["line"]) == (row.side, float(row.line))
+        assert p["edge_at_pick"] == pytest.approx(_for_side(float(row.edge_pts), row.side))
+        assert p["edge_at_pick"] > 0
+        assert p["cover_at_pick"] == pytest.approx(float(row.model_prob))
+
+
 def test_each_picks_edge_and_cover_now_are_the_slates(
     client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch
 ):
