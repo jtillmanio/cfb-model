@@ -4,6 +4,9 @@ The constraint tests write rows under a throwaway sport and roll back (db_conn).
 read the fixture that CI loads before pytest (`pnpm db:seed`, D-089). The round trip runs the
 migrations in a scratch schema, so the seeded test DB is never dropped."""
 
+import importlib.util
+import json
+import re
 import uuid
 from collections.abc import Iterator
 
@@ -13,6 +16,7 @@ from psycopg import errors
 from sqlalchemy import Connection, inspect, make_url, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from db.config import repo_root
 from db.migrate import alembic_config
 from db.session import make_engine, sqlalchemy_url
 from engine.backtest import metrics as m
@@ -21,6 +25,7 @@ from engine.core import BacktestSummary
 from engine.core.spec import ModelSpec
 
 SPORT = "pytest"  # a throwaway sport, so the fixture's production version never interferes
+SEEDS = repo_root() / "python" / "db" / "seeds" / "fixture"
 
 # design/sample-data.md § 4, entering week 6.
 WEEK6_TOP10 = ["osu", "tex", "ore", "ou", "uga", "miss", "nd", "psu", "lsu", "utah"]
@@ -508,4 +513,43 @@ def test_texas_oklahomas_prediction(db_conn: Connection):
     assert len(pred.drivers) == 7
     assert {"label", "points"} == set(pred.drivers[0])
     assert sum(d["points"] for d in pred.drivers) == pytest.approx(pred.pred_margin)
-    assert pred.drivers[0] == {"label": "Away pass offense vs home pass defense", "points": -3.8}
+    # D-139's form with the input registry's labels (TASK-090): no special-teams entry.
+    assert pred.drivers[0] == {"label": "Home field", "points": 0.0}
+    assert {"label": "Pass EPA/play: away offense vs home defense", "points": -3.8} in pred.drivers
+    assert all(
+        d["label"] == "Home field"
+        or re.fullmatch(r"(Pass EPA/play|Rush EPA/play|Success rate): "
+                        r"(home|away) offense vs (home|away) defense", d["label"])
+        for d in pred.drivers
+    )  # fmt: skip
+
+
+def test_week6_detail_json_is_what_the_generator_writes():
+    spec = importlib.util.spec_from_file_location("generate_detail", SEEDS / "generate_detail.py")
+    assert spec is not None and spec.loader is not None
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    assert generator.build() == json.loads((SEEDS / "week6_detail.json").read_text("utf-8"))
+
+
+def test_every_week_6_fbs_rating_splits_into_units_and_components(db_conn: Connection):
+    """TASK-090: entering week 6 every FBS team's offense and defense sum to its rating, and its
+    components (one per v1.0 input) to them; the top ten keep sample-data § 4's split."""
+    rows = db_conn.execute(
+        text(
+            "SELECT t.source_id, r.rating, r.off_rating, r.def_rating, r.components"
+            " FROM team_ratings r JOIN teams t ON t.id = r.team_id"
+            " JOIN team_seasons ts ON ts.team_id = r.team_id AND ts.season = r.season"
+            " JOIN model_versions v ON v.id = r.model_version_id"
+            " WHERE v.version = 'v1.0' AND r.season = 2026 AND r.week = 6"
+            " AND t.source = 'fixture' AND ts.division = 'fbs'"
+        )
+    ).all()
+    assert len(rows) == 114
+    for r in rows:
+        assert r.off_rating + r.def_rating == pytest.approx(r.rating, abs=1e-9), r.source_id
+        assert set(r.components) == {"pass_epa_per_play", "rush_epa_per_play", "success_rate"}
+        assert sum(c["off"] for c in r.components.values()) == pytest.approx(r.off_rating)
+        assert sum(c["def"] for c in r.components.values()) == pytest.approx(r.def_rating)
+    tex = next(r for r in rows if r.source_id == "tex")
+    assert (tex.off_rating, tex.def_rating) == (pytest.approx(16.0), pytest.approx(9.9))

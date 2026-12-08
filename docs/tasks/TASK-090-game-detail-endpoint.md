@@ -1,14 +1,14 @@
 ---
 id: TASK-090
 title: Build the /games/{id} endpoint
-status: Ready
+status: In progress
 depends_on: []
 size: M
 model: opus
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: ddbbebb
 ---
 
 # TASK-090 — Build the /games/{id} endpoint
@@ -70,9 +70,30 @@ One API call returns everything Game Detail shows for a game: The Number (market
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- TASK-091's Lighthouse route needs a large Game Detail instance: NC State @ Michigan State (`2026-w6-ncst-msu`) carries the long line and pick history (approved at plan)
+- The Game Detail header in the design shows an ATS record beside the straight-up record; `/games/{id}` serves only W-L (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved 2026-12-08 at the plan gate (attended), with the owner's choice of centring the distribution on the displayed margin.
+
+Steps:
+
+1. `models.json`: Texas vs Oklahoma's drivers relabelled to D-139's form with the registry labels of v1.0's inputs: `Pass EPA/play: home offense vs away defense` +1.6, `…: away offense vs home defense` −3.8, `Rush EPA/play: …` +2.4 / −0.9; the board's Special teams −0.4 and Pace & other −0.2 become `Success rate: …` −0.4 / −0.2; `Home field` 0.0. Sum −1.3.
+2. New `generate_detail.py` → `week6_detail.json` (fixed seed, never edited by hand): (a) `units` for every FBS team rated entering week 6 (114): `off`, `def` and `components` per v1.0 input summing to them, the top 10's `off`/`def` copied from `models.json` (asserted), the rest split from the week-6 rating (off + def = rating); (b) the large instance: NC State @ Michigan State (`2026-w6-ncst-msu`, still to play at the fixture time) gets ~18 more pulls between its Sunday and Thursday pulls, and ~6 pick-history rows (pick, pass, …) from `engine.core.pick` at its pulls, the newest a pass, so "9 picks", the record and its current line don't move.
+3. `fixture.py`: week-6 `off`/`def`/`components` from `week6_detail.json`; the large instance's pulls and picks; `FixtureDrift` when a seeded DB's drivers or components differ from the files (as the spec and metrics checks do).
+4. `slate.py`: export `rules_for`, `distribution`, `market_out`, `model_out`, `pick_out`, `team_out`, `cover_out` (the `_` helpers renamed, no behaviour change).
+5. `game.py`: one wave of 6 (`shell`, `game`, `lines`, `predictions`, `picks`, `units`). The Number through `best_lines.quote` (so edge, side, cover equal `/slate`'s) with its tier; frozen at kickoff (the newest prediction from a run finished before the cutoff, the line at kickoff, `frozen_at`); past-season (D-163: final, in a week before the coming week, or no coming week) → open and close only; team W-L from final games before this one; drivers parsed into input id and offense/defense sides with team ids; distribution (run's `EmpiricalMargin`, else `NormalMargin(σ)`), whole-number points from `prob_below` differences, centred on the displayed margin (`blended_margin(pred, line, k × k_d)`, = pred under v1.0), outcomes split by favourite; unit percentiles ((below + ½·tied) / n × 100) among the run's FBS teams' components. 404 for an unknown or non-CFB game.
+6. `main.py`: `GET /games/{game_id}`; regenerate `web/lib/api-types.ts`.
+7. `docs/02-architecture.md` › Testing strategy › Seed data: the drivers, components and large instance as built.
+
+**Files:** `python/api/src/api/game.py` (new), `slate.py`, `main.py`, `python/api/tests/test_api_game.py` (new), `python/db/seeds/fixture/models.json`, `generate_detail.py` (new, not in Files likely touched), `week6_detail.json` (new), `python/engine/src/engine/fixture.py`, a fixture test in `python/db/tests/test_model_schema.py`, `web/lib/api-types.ts`, `docs/02-architecture.md`.
+
+**Test strategy:** `test_api_game.py`: AC-1 Texas vs Oklahoma's Number, teams, venue and pick, and equality with `slate.load` at the same clock; AC-2 snapshots, prediction and pick history oldest first (Texas vs Oklahoma, and the large instance's passes); AC-3 drivers' form, sides, sum, no special teams; distribution kind, σ, points, outcomes summing to 1 and the liked side's cover = The Number's; AC-4 Texas pass offense and Oklahoma pass defense against a direct ranking of the fixture's components; AC-5 Furman @ Clemson, Michigan @ Northwestern, Purdue @ Ohio State, UNLV @ Boise State, a weeks 1–5 final, 404; AC-6 query count ≤ 6 in one wave, missing/bad JWT, the drift check (`pnpm test`), the full pytest suite. Fixture test: each week-6 FBS rating's components sum to its `off`/`def`, which sum to its rating.
+
+**Revisions after approval:** (1) step 4 dropped: `contest.py` and `picks.py` already call `slate`'s `_` helpers (`slate._rules`, `_team`, `_distribution`), so `game.py` does the same and `slate.py` is unchanged (fewer files, no behaviour change). (2) AC-5 SPEC GAP, answered by the owner (2026-12-08): sample-data § 1 gives UNLV @ Boise State no pick ("UNLV covered; no pick"), so the check is split: UNLV @ Boise State's final score and cover with no pick, and a final game's graded pick and CLV on Tulane @ Memphis.
+
+**Risks:** tests counting every `pick_outcomes` row may move with the large instance's superseded picks; the local test DB needs a rebuild (drop and recreate its schema, migrate, seed).
 
 ## Review log
 

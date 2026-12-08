@@ -451,7 +451,11 @@ WEEK6_PICKS = {
 
 
 def _seeded(conn: Connection) -> list[Row[Any]]:
-    return list(conn.execute(text(SEEDED)).all())
+    """picks.json's picks: week6_detail.json's re-evaluations of Game Detail's large instance
+    (TASK-090), passes and superseded picks, are checked with that file."""
+    detail = json.loads((SEEDS / "week6_detail.json").read_text("utf-8"))
+    others = {h["game"] for h in detail["history"]}
+    return [r for r in conn.execute(text(SEEDED)).all() if r.game not in others]
 
 
 def _tier_cutoffs(conn: Connection) -> list[tuple[str, float]]:

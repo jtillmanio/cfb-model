@@ -167,6 +167,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/py/games/{game_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Game
+         * @description Game Detail (game.py): one game's Number, line and pick history, drivers, margin
+         *     distribution and unit matchup. Six queries in one wave (budget: ≤ 6).
+         */
+        get: operations["get_game_api_py_games__game_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/py/health": {
         parameters: {
             query?: never;
@@ -634,6 +655,248 @@ export interface components {
              * @enum {string}
              */
             side: "home" | "away";
+        };
+        /** GameDistributionOut */
+        GameDistributionOut: {
+            /** Center */
+            center: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "normal" | "empirical";
+            outcomes: components["schemas"]["GameOutcomesOut"] | null;
+            /** Points */
+            points: components["schemas"]["GameMarginPointOut"][];
+            /** Sd */
+            sd: number;
+        };
+        /** GameDriverOut */
+        GameDriverOut: {
+            /** Defense */
+            defense: ("home" | "away") | null;
+            /** Defense Team Id */
+            defense_team_id: number | null;
+            /** Input */
+            input: string | null;
+            /** Input Label */
+            input_label: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "home_field" | "unit" | "other";
+            /** Label */
+            label: string;
+            /** Offense */
+            offense: ("home" | "away") | null;
+            /** Offense Team Id */
+            offense_team_id: number | null;
+            /** Points */
+            points: number;
+        };
+        /** GameMarginPointOut */
+        GameMarginPointOut: {
+            /** Margin */
+            margin: number;
+            /** Prob */
+            prob: number;
+        };
+        /** GameModelOut */
+        GameModelOut: {
+            /** Cover Prob */
+            cover_prob: number | null;
+            /** Edge */
+            edge: number | null;
+            /** Home Win Prob */
+            home_win_prob: number;
+            /** Margin Sd */
+            margin_sd: number | null;
+            /** Pred Margin */
+            pred_margin: number;
+            /** Run Id */
+            run_id: number;
+            /** Side */
+            side: ("home" | "away") | null;
+            /** Tier */
+            tier: ("A" | "B" | "C") | null;
+        };
+        /** GameOut */
+        GameOut: {
+            away: components["schemas"]["GameTeamOut"];
+            /** Away Points */
+            away_points: number | null;
+            /** Clock */
+            clock: string | null;
+            /** Cover */
+            cover: ("home" | "away" | "push") | null;
+            distribution: components["schemas"]["GameDistributionOut"] | null;
+            /** Drivers */
+            drivers: components["schemas"]["GameDriverOut"][];
+            /** Frozen At */
+            frozen_at: string | null;
+            /**
+             * Game Date
+             * Format: date
+             */
+            game_date: string;
+            home: components["schemas"]["GameTeamOut"];
+            /** Home Points */
+            home_points: number | null;
+            /** Id */
+            id: number;
+            /** Kickoff At */
+            kickoff_at: string | null;
+            market: components["schemas"]["SlateMarketOut"];
+            model: components["schemas"]["GameModelOut"] | null;
+            /** Neutral Site */
+            neutral_site: boolean;
+            /** Past Season */
+            past_season: boolean;
+            /** Period */
+            period: number | null;
+            pick: components["schemas"]["SlatePickOut"] | null;
+            /** Picks */
+            picks: components["schemas"]["GamePickRowOut"][];
+            /** Predictions */
+            predictions: components["schemas"]["GamePredictionOut"][];
+            rules: components["schemas"]["SlateRulesOut"] | null;
+            /** Season */
+            season: number;
+            /**
+             * Season Type
+             * @enum {string}
+             */
+            season_type: "regular" | "postseason";
+            shell: components["schemas"]["ShellOut"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scheduled" | "in_progress" | "final" | "canceled" | "postponed";
+            /** Units */
+            units: components["schemas"]["GameUnitOut"][];
+            venue: components["schemas"]["SlateVenueOut"] | null;
+            /** Week */
+            week: number;
+        };
+        /**
+         * GameOutcomesOut
+         * @description The margin split at the current line, from the favourite's side (home on a pick'em). The
+         *     four add up to 1; a tie is left out (P(… | no tie)), as the win probability leaves it out,
+         *     except on a pick'em, where it is the push.
+         */
+        GameOutcomesOut: {
+            /**
+             * Favorite
+             * @enum {string}
+             */
+            favorite: "home" | "away";
+            /** Favorite Covers */
+            favorite_covers: number;
+            /** Favorite Wins Without Covering */
+            favorite_wins_without_covering: number;
+            /** Push */
+            push: number;
+            /** Spread Home */
+            spread_home: number;
+            /** Underdog Wins */
+            underdog_wins: number;
+        };
+        /** GamePickRowOut */
+        GamePickRowOut: {
+            /** Cover Prob */
+            cover_prob: number;
+            /** Current */
+            current: boolean;
+            /** Edge */
+            edge: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pick" | "pass";
+            /** Line */
+            line: number;
+            /**
+             * Made At
+             * Format: date-time
+             */
+            made_at: string;
+            /** Price */
+            price: number | null;
+            /** Side */
+            side: ("home" | "away") | null;
+            /** Tier */
+            tier: ("A" | "B" | "C") | null;
+        };
+        /** GamePredictionOut */
+        GamePredictionOut: {
+            /** Home Win Prob */
+            home_win_prob: number;
+            /**
+             * Made At
+             * Format: date-time
+             */
+            made_at: string;
+            /** Margin Sd */
+            margin_sd: number | null;
+            /** Pred Margin */
+            pred_margin: number;
+            /** Run Id */
+            run_id: number;
+            /**
+             * Run Type
+             * @enum {string}
+             */
+            run_type: "scheduled" | "adhoc";
+            /** Shown */
+            shown: boolean;
+            /** Week */
+            week: number;
+        };
+        /** GameTeamOut */
+        GameTeamOut: {
+            /** Abbreviation */
+            abbreviation: string | null;
+            /** Color */
+            color: string | null;
+            /** Conference */
+            conference: string | null;
+            /** Division */
+            division: string | null;
+            /** Id */
+            id: number;
+            /** Logo Url */
+            logo_url: string | null;
+            /** Losses */
+            losses: number;
+            /** Rank */
+            rank: number | null;
+            /** School */
+            school: string;
+            /** Wins */
+            wins: number;
+        };
+        /** GameUnitOut */
+        GameUnitOut: {
+            away: components["schemas"]["GameUnitSideOut"] | null;
+            home: components["schemas"]["GameUnitSideOut"] | null;
+            /** Input */
+            input: string;
+            /** Label */
+            label: string;
+        };
+        /** GameUnitSideOut */
+        GameUnitSideOut: {
+            /** Defense */
+            defense: number;
+            /** Defense Pct */
+            defense_pct: number;
+            /** Offense */
+            offense: number;
+            /** Offense Pct */
+            offense_pct: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1637,6 +1900,44 @@ export interface operations {
                 };
             };
             /** @description No such contest of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_game_api_py_games__game_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameOut"];
+                };
+            };
+            /** @description No such game */
             404: {
                 headers: {
                     [name: string]: unknown;
