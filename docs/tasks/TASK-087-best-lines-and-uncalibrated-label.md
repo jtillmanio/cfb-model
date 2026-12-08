@@ -1,14 +1,14 @@
 ---
 id: TASK-087
 title: Build the Best lines board on Picks and This Week, with the UNCALIBRATED label
-status: Ready
+status: In progress
 depends_on: [TASK-085, TASK-086]
 size: M
 model: sonnet
 autonomy: unattended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: df3207e
 ---
 
 # TASK-087 — Build the Best lines board on Picks and This Week, with the UNCALIBRATED label
@@ -70,9 +70,44 @@ Picks and This Week each get a Best lines view: every upcoming game ranked by th
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- AC-1's "Market OU +6.5" is the design's Saturday line; at Thu 10 PM the fixture's market line is OU +6 (TASK-085's `test_best_lines_at_the_contest_time`). The owner ruled at the plan gate (2026-12-08): the test asserts the response's value, "Market OU +6". (approved at plan) → not tracked: owner's ruling, recorded in this file and the PR
+- `BestContestOut` carries only `id` and `name`, so the short source label ("Splash") comes from the contest name's first word. Sending the contest's `platform` (as `ContestOut` does) would remove the guess; that fits the default-contest work (M8.7). (approved at plan) → placed at close-out under `docs/06-roadmap.md` § M8.7
+
 ## Plan
 
 _Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+
+Approved by the owner in the `/next-task` session of 2026-12-08 (the args pre-approved the plan), at `df3207e`. Planned on Opus; build on Sonnet (`model: sonnet`, `.claude/project/implement-task.md`).
+
+**Design choices made at planning**
+- **The one helper** is `web/components/cover-percent.tsx`: `CoverPercent` (the value, dotted underline when uncalibrated, `data-cover-pct`, `data-calibrated`), `CoverLabel` ("Cover" / "Cover %" plus the `UNCALIBRATED` badge), and `CalibrationBanner` (Best lines' note). Each takes `calibrated: boolean` (and the banner `bin: ShellBinOut | null`) as props; pages read `data.shell.calibrated` once and pass it down. Props, not context: most renderers are server components. The strings stay in `lib/*` (`formatCoverPct`); only the rendering moves.
+- **Badge placement follows the boards:** on the Cover column header from 768, and on each card's "Cover" label below 768. The dotted underline goes on every value. Best lines also shows the banner (desktop: the muted strip inside the table; mobile: the dashed box with the badge). The banner reads `shell.calibration_bin`: "In the backtest, games the model rated <predicted>% covered <hit>%." (`formatCoverPct`-style one-decimal percents; the board's second "65%+" clause is dropped because the response has one bin). With a null bin, it shows the sentence without the numbers.
+- **Source chips** are a two-option single-select (the board's segmented `srcChips`): "<short> + Market" (default) and "<short> only", where `<short>` is the contest name's first word ("Splash work league" → "Splash"). The row's source tag is `<short>` (trophy icon) or "Market" (activity icon) plus "Not in <short>". The note under the chips uses the full name. With no contest (`best_lines.contest` null) there are no chips and every row is Market.
+- **"Splash only"** re-ranks on the client from the `contest` quotes. Rows without a contest quote drop and are listed in the "Not in the contest, so hidden: …" line. Order: cover_prob desc, then edge desc, then the response's order (stable), mirroring `best_lines.ranked`; quotes with no model go last. The other-source cell then shows the market quote, with "better, not in contest" when its cover is higher.
+- **Threshold line:** rows whose chosen quote `qualifies` come above "Pick threshold · edge ≥ <min_edge_pts>" (`formatThreshold`); the rest go below it, with "<n> below · shown for comparison". If `min_edge_pts` is null, no line is drawn. Above the line: edge pill and tier badge. Below it: muted edge text and "—".
+- **This Week:** a "Slate | Best lines · n" segmented link pair driven by `?view=best` (parsed in `lib/slate.ts`, kept with the week params), so rows stay server-rendered and the page keeps its one call. The Best lines view renders the same `BestLines` board (the same rows and component as Picks) under the board's heading "Best lines to bet now". The This Week board's older Market · Model / Move columns and "spread and total together" are not built: totals are F-11 (out of scope), and the Picks board is the newer pass. The record strip stays; the All / Picks only chips hide in the Best lines view.
+- **Empty states** (one component, used on both screens): rows exist but none qualifies → `bestEmpty` / C7c / C7g, the scale icon, "Nothing clears <t> pts right now" plus body and meta, with the rows still listed below the threshold. `rows` empty → `noLines`, the clock icon, "No lines to rank yet" plus body and meta. Copy is from `This Week Desktop.dc.html` (bestNone*) and the Picks board. Sample values are replaced by the response's threshold and model version (`shell.model.version`).
+- **Picks tab:** `PicksTab` gains `"best"` (`?tab=best`; `parsePicksTab`, `picksHref`, `picksTabs` returns `best: "Best lines · <rows>"`), with `PicksTabs` rendering three links in the board's order (Week, Best lines, Past weeks).
+
+**Steps**
+1. `lib/best-lines.ts` (+ `best-lines.test.ts`): types from `BestLinesOut`; `shortContestName`; `bestRows(best, source)` (choose the quote per source, re-rank, the hidden list); `splitAtThreshold`; `bestRowView` (bet text via `formatBet`/`formatLineNumber` from `spread_home` and `side` with the team abbreviation, the other-source text, edge text, cover text, tier); `bannerText(bin)`. Unit tests use a TASK-085-shaped fixture, including the Ole Miss case (market best under both sources, contest MISS +3 under "only").
+2. `components/cover-percent.tsx` (+ `cover-percent.test.tsx`): the three pieces, plus a static test. Under `web/app` and `web/components`, `UNCALIBRATED` and `decoration-dotted` appear only in `cover-percent.tsx`, and every `data-cell="cover"` element renders a `CoverPercent`.
+3. `app/picks/best-lines.tsx` (client; + `best-lines.test.tsx`): the chips, banner, desktop grid (board columns: #, Pick, Best line, Source, Other source, Edge, Cover %, Tier, chevron; each row links to `/games/{id}` like the other screens, or is not a link if those rows aren't links today: copy `week-picks.tsx`), the cards below 768, the threshold row, the hidden line, the footer note, and the empty states. Component tests cover AC-1 (order and tags), AC-2 (the threshold position), AC-3 (re-rank and drops), AC-4 (both empty states) and AC-5 (both ways).
+4. Picks: `lib/picks.ts` (tab), `app/picks/picks-page.tsx` (three tabs), `app/picks/page.tsx` (best panel; pass `calibrated` to `WeekPicks` too). Update `lib/picks.test.ts` for the tab parsing.
+5. `app/picks/week-picks.tsx`: the Cover header, card label and value through the helper (+ `week-picks.test.tsx` both ways).
+6. This Week: `lib/slate.ts` (`view` parse/href, + test), `app/(this-week)/page.tsx` (read `view`), `slate.tsx` (switch, Best lines panel, `CoverLabel` in `SlateColumnHeader`, `CoverPercent` in the row, `calibrated` threaded) (+ `slate.test.tsx` both ways and the switch).
+7. Contest: `app/contest/ranked-slate.tsx` (header, card label and value through the helper; `calibrated` from the page's shell) (+ `ranked-slate.test.tsx` both ways). Also `app/contest/page.tsx` if it has to pass the flag.
+8. e2e: `web/e2e/picks.spec.ts` › "Best lines (journey 5)" against the contest-clock server (Thu 10 PM) at 390 and 1440. It checks row #1 "OU +7" tagged Splash with "Market OU +6" (owner's ruling) and its cover, the threshold line between the last qualifying row and the next, "Splash only" removing Iowa, Kentucky, Northwestern and Utah, Ole Miss reading "MISS +3", and the UNCALIBRATED banner. AC-6 checks (no side scroll, 44px targets) run at 390/768/1440 on Picks › Best lines and This Week › Best lines. `this-week.spec.ts`: the view switch shows the same first row. `contest.spec.ts:405`: fix the flake per the Context note (wait for each row's model cell to be visible before `boundingBox()`).
+9. Lighthouse: run the fixture budgets. Raise `scripts/perf/budget.json` only with a reason in `docs/02-architecture.md` › Performance checks.
+
+**Test strategy**
+AC-1: `best-lines.test.ts`, `best-lines.test.tsx` and e2e journey 5. AC-2: the component test for the threshold position and e2e. AC-3: the unit re-rank test, the component chip test and e2e at 390 and 1440. AC-4: `slate.test.tsx` (switch, same rows) and the `best-lines.test.tsx` bestEmpty and noLines cases. AC-5: the both-ways tests in `cover-percent.test.tsx`, `best-lines.test.tsx`, `week-picks.test.tsx`, `slate.test.tsx` and `ranked-slate.test.tsx`, plus the static one-helper test. AC-6: e2e scroll and tap checks at three widths, `tokens-only.test.ts` and the Lighthouse workflow on the PR.
+
+**Files** (about 23, no schema; the owner allowed this past the 20-file M limit at the plan gate, 2026-12-08, so AC-5's label lands on every screen at once): the "Files likely touched" list, plus `lib/picks.ts`, `lib/picks.test.ts`, `lib/slate.ts`, `lib/slate.test.ts`, `app/picks/picks-page.tsx`, `app/picks/week-picks.test.tsx`, `app/(this-week)/slate.test.tsx`, `app/contest/ranked-slate.test.tsx`, `app/contest/page.tsx` and the client component between it and `RankedSlate` (to pass `calibrated`), `e2e/this-week.spec.ts`, and `e2e/contest.spec.ts` (the flake fix the Context asks for).
+
+**Risks**
+- The badge on every phone card label adds weight; the boards show it on headers and banners. If the ui-verifier or owner finds it noisy, the card label can carry the "Cover*" marker instead (the Picks Mobile board). The dotted underline stays on every value either way.
+- Lighthouse on `/` and `/picks`: the Best lines view is only rendered under `?view=best` and `?tab=best`, so the default routes' budgets should not move.
 
 ## Review log
 
