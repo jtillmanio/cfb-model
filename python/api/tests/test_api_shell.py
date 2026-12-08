@@ -458,7 +458,7 @@ def test_the_record_keeps_decimals_out_of_the_response():
         "model_version": "v1.0", "wins": 1, "losses": 0, "pushes": 0,
         "win_pct": Decimal("100.0"), "units": Decimal("1.0"), "avg_clv": None, "picks": 1,
         "lines_updated_at": datetime(2026, 10, 10, 13, tzinfo=UTC),
-        "next_season": None, "next_week": None,
+        "next_season": None, "next_week": None, "backtest_metrics": None,
     }.items():  # fmt: skip
         setattr(row, name, value)
 
@@ -553,3 +553,124 @@ def _cond(node: dict[str, Any]) -> str:
     own = node.get("Index Cond") or node.get("Recheck Cond") or ""
     below = " ".join(_cond(child) for child in node.get("Plans", []))
     return f"{own} {below}".strip()
+
+
+# TASK-085 AC-5: the "uncalibrated" label's one source, the shown version's newest backtest.
+
+SEEDED_V1_SUMMARY = (
+    f"SELECT metrics FROM model_runs WHERE model_version_id = ({SEEDED_V1})"
+    " AND run_type = 'backtest' AND status = 'succeeded' ORDER BY finished_at DESC, id DESC LIMIT 1"
+)
+FIXTURE_BIN = {"low": 0.625, "high": 0.65, "count": 520, "predicted": 0.625, "hit_rate": 0.589}
+
+
+def _summary(conn: Connection, status: str) -> dict[str, Any]:
+    """The fixture's v1.0 summary with its calibration gate set to `status`."""
+    metrics = dict(conn.execute(text(SEEDED_V1_SUMMARY)).scalar_one())
+    metrics["gates"] = [
+        {**g, "status": status} if g["key"] == "calibration" else g for g in metrics["gates"]
+    ]
+    return metrics
+
+
+def _backtest(
+    conn: Connection,
+    version_id: int,
+    metrics: Any,
+    finished_at: datetime,
+    status: str = "succeeded",
+) -> int:
+    return conn.execute(
+        text(
+            "INSERT INTO model_runs (model_version_id, run_type, status, started_at, finished_at,"
+            " metrics) VALUES (:v, 'backtest', :status, :at, :at, CAST(:metrics AS jsonb))"
+            " RETURNING id"
+        ),
+        {"v": version_id, "status": status, "at": finished_at, "metrics": json.dumps(metrics)},
+    ).scalar_one()
+
+
+def _shown(conn: Connection) -> int:
+    _coming_game(conn)
+    version_id = _version(conn, "live", "production", m.utc(2030, 6, 1))
+    return version_id
+
+
+def test_the_fixture_shell_is_uncalibrated_and_quotes_the_62_5_bin(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch
+):
+    """v1.0's published summary fails calibration (D-189); the banner's bin is 62.5% → 58.9%."""
+    body = _get_shell(client, make_token, monkeypatch, SLATE_NOW)
+
+    assert body["calibrated"] is False
+    assert body["calibration_bin"] == FIXTURE_BIN
+
+
+@pytest.mark.parametrize(
+    ("status", "calibrated"), [("pass", True), ("fail", False), ("n/a", False)]
+)
+def test_only_a_passing_calibration_gate_is_calibrated(
+    db_conn: Connection, status: str, calibrated: bool
+):
+    version_id = _shown(db_conn)
+    _backtest(db_conn, version_id, _summary(db_conn, status), NOW - timedelta(days=30))
+
+    got = shell.load(db_conn, NOW, m.SPORT)
+
+    assert got.calibrated is calibrated
+    # The bins fail whatever the gate says here, so the bin is quoted only while uncalibrated.
+    assert got.calibration_bin == (None if calibrated else shell.ShellBinOut(**FIXTURE_BIN))
+
+
+def test_no_published_summary_is_uncalibrated(db_conn: Connection):
+    """Production today: v1's runs carry no backtest summary until the owner publishes one."""
+    _shown(db_conn)
+
+    got = shell.load(db_conn, NOW, m.SPORT)
+
+    assert (got.calibrated, got.calibration_bin) == (False, None)
+
+
+def test_the_newest_succeeded_backtest_by_the_clock_decides(db_conn: Connection):
+    version_id = _shown(db_conn)
+    _backtest(db_conn, version_id, _summary(db_conn, "fail"), NOW - timedelta(days=30))
+    _backtest(db_conn, version_id, _summary(db_conn, "pass"), NOW - timedelta(days=2))
+    # Neither a failed run nor one finished after the API's clock is the version's backtest.
+    _backtest(db_conn, version_id, _summary(db_conn, "fail"), NOW - timedelta(days=1), "failed")
+    _backtest(db_conn, version_id, _summary(db_conn, "fail"), NOW + timedelta(hours=1))
+
+    assert shell.load(db_conn, NOW, m.SPORT).calibrated is True
+
+
+def test_another_versions_backtest_doesnt_count(db_conn: Connection):
+    _shown(db_conn)
+    other = _version(db_conn, "other", "dev", m.utc(2030, 7, 1))
+    _backtest(db_conn, other, _summary(db_conn, "pass"), NOW - timedelta(days=2))
+
+    assert shell.load(db_conn, NOW, m.SPORT).calibrated is False
+
+
+def test_a_summary_that_doesnt_parse_is_uncalibrated(db_conn: Connection):
+    version_id = _shown(db_conn)
+    _backtest(db_conn, version_id, {"gates": [{"key": "calibration", "status": "pass"}]},
+              NOW - timedelta(days=2))  # fmt: skip
+
+    got = shell.load(db_conn, NOW, m.SPORT)
+
+    assert (got.calibrated, got.calibration_bin) == (False, None)
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/py/slate", "/api/py/picks", "/api/py/contest", "/api/py/teams"]
+)
+def test_every_screen_carries_the_calibration_flag(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, path: str
+):
+    """One source for every screen (F-37 AC-2): the shell block each response carries."""
+    monkeypatch.setenv("FIXTURE_NOW", SLATE_NOW)
+    response = client.get(path, headers={"Authorization": f"Bearer {make_token()}"})
+    assert response.status_code == 200, response.text
+
+    got = response.json()["shell"]
+
+    assert (got["calibrated"], got["calibration_bin"]) == (False, FIXTURE_BIN)

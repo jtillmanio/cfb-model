@@ -370,3 +370,98 @@ def test_the_run_json_the_publish_reads_is_the_harness_s(
 
     assert scored.metrics == _expected(run_rows, holdout=False)
     assert scored.spec_hash == meta["spec_hash"]
+
+
+# The "uncalibrated" label's rule (TASK-085): the gate's status, and the bin the banner quotes.
+
+
+def _bin(low: float, count: int, predicted: float | None, hit: float | None) -> dict[str, Any]:
+    high = None if low >= 0.65 else round(low + 0.025, 3)
+    return {"low": low, "high": high, "count": count, "predicted": predicted, "hit_rate": hit}
+
+
+def _summary(bins: list[dict[str, Any]], status: str = "fail") -> BacktestSummary:
+    tally = {"picks": 0, "wins": 0, "losses": 0, "pushes": 0, "win_pct": None, "roi": None}
+    accuracy = {"games": 1, "mae": 13.0, "closing_mae": 12.6}
+    return BacktestSummary.model_validate({
+        "backtest_id": "backtests/x",
+        "spec_hash": "abc",
+        "model": "efficiency",
+        "validation": {**tally, "run": "backtests/x", "seasons": [2023], "accuracy": accuracy},
+        "holdout": None,
+        "accuracy": accuracy,
+        "pick_buckets": [],
+        "calibration": bins,
+        "gates": [{"key": "calibration", "name": "Calibration", "status": status, "detail": ""}],
+    })  # fmt: skip
+
+
+# The fixture's v1.0 bins (python/db/seeds/fixture/models.json): 62.5–65% and 65%+ fail.
+FIXTURE_BINS = [
+    _bin(0.5, 0, None, None),
+    _bin(0.525, 1450, 0.525, 0.52),
+    _bin(0.55, 1210, 0.55, 0.541),
+    _bin(0.575, 980, 0.575, 0.562),
+    _bin(0.6, 760, 0.6, 0.578),
+    _bin(0.625, 520, 0.625, 0.589),
+    _bin(0.65, 310, 0.65, 0.596),
+]
+
+
+def test_the_quoted_bin_is_the_failing_bin_with_the_most_games() -> None:
+    """On the fixture both top bins fail (+3.6 and +5.4); the banner quotes 62.5% → 58.9%, the
+    one with more games, not the one furthest off."""
+    quoted = _summary(FIXTURE_BINS).quoted_bin()
+    assert quoted is not None
+    assert (quoted.low, quoted.count, quoted.predicted, quoted.hit_rate) == (
+        0.625, 520, 0.625, 0.589
+    )  # fmt: skip
+
+
+def test_a_bin_of_fewer_than_100_games_is_never_quoted() -> None:
+    """v1's real run (D-144): nearly every game shows 50–55%, and the one failing bin of 100+
+    games is 55–57.5% (142 games, 55.8% shown, 46.5% hit); a smaller bin further off isn't."""
+    bins = [
+        _bin(0.5, 4100, 0.512, 0.507),
+        _bin(0.525, 1600, 0.536, 0.531),
+        _bin(0.55, 142, 0.558, 0.465),
+        _bin(0.575, 60, 0.585, 0.40),
+    ]
+    quoted = _summary(bins).quoted_bin()
+    assert quoted is not None and (quoted.low, quoted.count) == (0.55, 142)
+
+
+def test_exactly_3_points_off_doesn_t_fail_a_bin() -> None:
+    """The gate's tolerance is inclusive: 0.58 − 0.55 is 3 points, despite float noise."""
+    assert _summary([_bin(0.575, 300, 0.58, 0.55)], "pass").quoted_bin() is None
+    assert _summary([_bin(0.575, 300, 0.581, 0.55)]).quoted_bin() is not None
+
+
+def test_a_tie_on_games_quotes_the_lower_bin() -> None:
+    bins = [_bin(0.6, 200, 0.6, 0.55), _bin(0.625, 200, 0.625, 0.57)]
+    quoted = _summary(bins).quoted_bin()
+    assert quoted is not None and quoted.low == 0.6
+
+
+@pytest.mark.parametrize(
+    ("status", "calibrated"), [("pass", True), ("fail", False), ("n/a", False)]
+)
+def test_only_a_passing_gate_is_calibrated(status: str, calibrated: bool) -> None:
+    assert _summary([], status).calibrated is calibrated
+
+
+def test_the_backtest_gate_reads_the_core_thresholds() -> None:
+    """One rule: metrics' gate judges a bin exactly as `CalibrationBin.fails` does."""
+    from engine.core import backtest_summary as core
+
+    assert (m.CALIBRATION_MIN_PICKS, m.CALIBRATION_TOLERANCE) == (
+        core.CALIBRATION_MIN_PICKS, core.CALIBRATION_TOLERANCE
+    )  # fmt: skip
+    bins = tuple(
+        m.CalibrationBin(b["low"], b["high"], b["count"], b["predicted"], b["hit_rate"])
+        for b in FIXTURE_BINS
+    )
+    shown = m.Calibration(bins).gate.detail
+    failing = [b for b in _summary(FIXTURE_BINS).calibration if b.fails]
+    assert shown == "bins over ±3 pts: 62.5–65% +3.6, 65%+ +5.4"
+    assert [b.low for b in failing] == [0.625, 0.65]

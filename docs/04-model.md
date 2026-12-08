@@ -424,7 +424,7 @@ The **pooled validation result** is all 2016–2023 predictions taken together. 
 | Breakdowns | By week of season, conference tier, spread size, favorite/underdog | Reported | — |
 | Holdout (at promotion only) | 2024–2025, ~260 picks | ATS > 50% and MAE gap ≤ +0.5 | Promotion check. With so few picks this can catch a broken model but can't prove a good one |
 
-The design fixture shows v1.0 in production while its calibration table is overconfident at the top (62.5% predicted → 58.9% hit). Under this rule that can only happen if those bins hold fewer than 100 picks. The fixture is illustrative, and real numbers replace it.
+The design fixture shows v1.0 in production while its calibration table is overconfident at the top (62.5% predicted → 58.9% hit). Its published summary (D-189) gives those bins 520 and 310 games, so the gate is `fail` and the app shows the "uncalibrated" label, quoting the failing bin with the most games, 62.5% → 58.9% (D-190). The fixture is illustrative, and real numbers replace it.
 
 ### 9.5 What "beats" means
 

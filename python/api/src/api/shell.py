@@ -18,6 +18,11 @@ one query of its budget on it (docs/02-architecture.md › Components › 2).
   `lines` pull inserts a row per book at its `captured_at`; a later one, at a fixture time before
   it, hasn't happened yet). **Stale:** more than 24 h before now while a week
   is still to come (docs/02 › Non-functional requirements, D-096); exactly 24 h is not stale.
+- **Calibrated** (TASK-085): the shown version's newest `succeeded` `backtest` run finished by
+  now (D-189) has a calibration gate of `pass`; its gate failing or `n/a`, no summary, or one that
+  doesn't parse is not calibrated, and every screen shows the "uncalibrated" label (F-37 AC-2,
+  04 § 9.4). While not calibrated, `calibration_bin` is the bin the banner quotes
+  (`BacktestSummary.quoted_bin`: the failing bin with the most games), else None.
 """
 
 from __future__ import annotations
@@ -26,8 +31,10 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import Connection, Row, TextClause, text
+
+from engine.core import BacktestSummary
 
 SPORT = "cfb"
 STALE_AFTER = timedelta(hours=24)
@@ -47,6 +54,16 @@ class ShellRecordOut(BaseModel):
     avg_clv: float | None
 
 
+class ShellBinOut(BaseModel):
+    """A calibration bin of the shown version's backtest (fractions, as the summary holds them)."""
+
+    low: float
+    high: float | None  # None: the top bin, 65%+
+    count: int
+    predicted: float | None  # the bin's mean displayed cover probability
+    hit_rate: float | None
+
+
 class ShellOut(BaseModel):
     season: int | None
     season_type: Literal["regular", "postseason"] | None
@@ -61,6 +78,10 @@ class ShellOut(BaseModel):
     # `seasons.weeks` (D-164). None in season, or when no later season's calendar is stored.
     next_season: int | None
     next_week: int | None
+    # Whether the shown version's cover probabilities are calibrated (its backtest's calibration
+    # gate passed): False turns on the "uncalibrated" label on every screen.
+    calibrated: bool
+    calibration_bin: ShellBinOut | None  # the bin the label's banner quotes while uncalibrated
 
 
 # Each CTE reads only the ones before it, and each is one row at most. The record and pick reads
@@ -161,6 +182,16 @@ SHELL_SQL = text(
             AND (g.season, g.season_type, g.week)
                 = (SELECT season, season_type, week FROM coming)
     ),
+    backtest AS (
+        SELECT r.metrics
+        FROM model_runs r
+        WHERE r.model_version_id = (SELECT id FROM shown)
+            AND r.run_type = 'backtest'
+            AND r.status = 'succeeded'
+            AND r.finished_at <= :now
+        ORDER BY r.finished_at DESC, r.id DESC
+        LIMIT 1
+    ),
     lines AS (
         SELECT max(l.captured_at) AS at
         FROM line_snapshots l
@@ -186,7 +217,8 @@ SHELL_SQL = text(
         (SELECT at FROM lines) AS lines_updated_at,
         nw.season AS next_season,
         nw.week AS next_week,
-        nw.start AS next_start
+        nw.start AS next_start,
+        (SELECT metrics FROM backtest) AS backtest_metrics
     FROM season s
     LEFT JOIN coming c ON true
     LEFT JOIN shown sh ON true
@@ -205,6 +237,15 @@ def _float(value: Decimal | float | None) -> float | None:
     return None if value is None else float(value)
 
 
+def _summary(metrics: Any) -> BacktestSummary | None:
+    if metrics is None:
+        return None
+    try:
+        return BacktestSummary.model_validate(metrics)
+    except ValidationError:
+        return None
+
+
 def shell_from(row: Row[Any], now: datetime) -> ShellOut:
     has_week = row.week is not None
     has_model = row.model_name is not None
@@ -219,6 +260,18 @@ def shell_from(row: Row[Any], now: datetime) -> ShellOut:
             avg_clv=_float(row.avg_clv),
         )
     updated = row.lines_updated_at
+    summary = _summary(row.backtest_metrics)
+    calibrated = summary is not None and summary.calibrated
+    quoted = None if summary is None or calibrated else summary.quoted_bin()
+    shown_bin = None
+    if quoted is not None:
+        shown_bin = ShellBinOut(
+            low=quoted.low,
+            high=quoted.high,
+            count=quoted.count,
+            predicted=quoted.predicted,
+            hit_rate=quoted.hit_rate,
+        )
     return ShellOut(
         season=row.season,
         season_type=row.season_type,
@@ -231,6 +284,8 @@ def shell_from(row: Row[Any], now: datetime) -> ShellOut:
         picks=row.picks if has_week and has_model else None,
         next_season=row.next_season,
         next_week=row.next_week,
+        calibrated=calibrated,
+        calibration_bin=shown_bin,
     )
 
 

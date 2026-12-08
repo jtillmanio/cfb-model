@@ -194,6 +194,8 @@ export function weekPage(now: Now = "thu"): ContestPage {
       picks: null,
       next_season: null,
       next_week: null,
+      calibrated: false,
+      calibration_bin: null,
     },
     standing: {
       id: 1,

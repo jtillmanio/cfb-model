@@ -28,6 +28,7 @@ from statistics import NormalDist
 from typing import Any, Literal
 
 from engine.backtest.bootstrap import Interval, WeekKey, mean_difference
+from engine.core.backtest_summary import CALIBRATION_MIN_PICKS, CALIBRATION_TOLERANCE
 from engine.core.contest_rules import SPLASH_PRESET
 from engine.core.picks import Pick, displayed_prob, pick
 from engine.core.probability import (
@@ -52,8 +53,6 @@ PRICE = -110
 BREAK_EVEN = break_even(PRICE)  # 110/210, "52.4%"
 RISK = -PRICE / 100  # units risked to win 1.0
 MAE_GAP = 0.5  # model MAE − closing MAE, at most (pts)
-CALIBRATION_MIN_PICKS = 100
-CALIBRATION_TOLERANCE = 3.0  # pts
 SEASONS_BELOW_50 = 2  # at most, of the validation seasons
 CONTEST_PICKS = SPLASH_PRESET.picks_per_period  # the contest backtest's top N (04 § 9.3)
 CONTEST_GAP = 3.0  # pts: average predicted cover minus actual hit rate, at most

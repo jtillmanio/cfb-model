@@ -20,7 +20,7 @@ from sqlalchemy import Connection, Engine, text
 from db.config import app_database_url, load_env
 from db.session import make_engine
 
-from . import clock, contest, contest_import, shell, slate
+from . import clock, contest, contest_import, picks, shell, slate
 from .auth import require_api_token
 from .contest import (
     ContestEntryOut,
@@ -39,8 +39,9 @@ from .contest_import import (
     ImportPreviewOut,
     ImportRefusalBody,
 )
+from .picks import PicksOut
 from .shell import ShellOut
-from .slate import SeasonType, SlateOut
+from .slate import SeasonType, SlateOut, Week
 from .wave import run_wave
 
 load_env()
@@ -127,23 +128,46 @@ def teams() -> TeamsOut:
     )
 
 
+def _week(season: int | None, season_type: SeasonType | None, week: int | None) -> Week | None:
+    """The week asked for: all three of season, season type and week, or none of them."""
+    asked = (season, season_type, week)
+    if any(v is None for v in asked) and any(v is not None for v in asked):
+        raise HTTPException(422, "give season, season_type and week together, or none of them")
+    if season is None or season_type is None or week is None:
+        return None
+    return season, season_type, week
+
+
 @router.get("/slate")
 def get_slate(
+    subject: Subject,
     season: int | None = None,
     season_type: SeasonType | None = None,
     week: Annotated[int | None, Query(ge=1)] = None,
 ) -> SlateOut:
-    """This Week (slate.py): the week asked for, all three of season, season type and week, or
-    with none of them the coming week. Six queries in one wave (budget: ≤ 6)."""
-    asked = (season, season_type, week)
-    if any(v is None for v in asked) and any(v is not None for v in asked):
-        raise HTTPException(422, "give season, season_type and week together, or none of them")
-    chosen = None if season is None or season_type is None or week is None else (
-        season, season_type, week
-    )  # fmt: skip
+    """This Week (slate.py): the week asked for, or with none of season, season type and week the
+    coming week. Its best lines read your first live contest's lines. Six queries in one wave
+    (budget: ≤ 6)."""
+    chosen = _week(season, season_type, week)
     now = clock.now()
-    found = run_wave(engine(), slate.queries(now, shell.SPORT, chosen))
+    found = run_wave(engine(), slate.queries(now, shell.SPORT, chosen, subject))
     return slate.slate_from(found, now, chosen)
+
+
+@router.get("/picks")
+def get_picks(
+    subject: Subject,
+    season: int | None = None,
+    season_type: SeasonType | None = None,
+    week: Annotated[int | None, Query(ge=1)] = None,
+) -> PicksOut:
+    """Picks (picks.py): the week's picks, the season's earlier weeks and record, and the week's
+    best lines, for the week asked for as `/slate` takes it. Six queries in one wave (budget:
+    ≤ 6)."""
+    chosen = _week(season, season_type, week)
+    now = clock.now()
+    found = run_wave(engine(), picks.queries(now, shell.SPORT, chosen, subject))
+    return picks.picks_from(found, now, chosen)
 
 
 IMPORT_REFUSALS: dict[int | str, dict[str, Any]] = {

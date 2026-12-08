@@ -33,6 +33,8 @@ const SHELL: Shell = {
   picks: 9,
   next_season: null,
   next_week: null,
+  calibrated: false,
+  calibration_bin: null,
 };
 
 function renderShell(shell: Shell | null, state: "ready" | "loading" | "error" = "ready") {
