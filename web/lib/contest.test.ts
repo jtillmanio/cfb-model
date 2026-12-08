@@ -584,6 +584,7 @@ describe("AC-3: tapping a side adds, removes or switches a pick", () => {
       match: true,
       lockedIn: "Locked in at OU +7 · Thu 9:14 PM",
       why: "Model's #1 pick · 64% to cover",
+      whyParts: { before: "Model's #1 pick · ", cover: "64%", after: " to cover" },
     });
     expect(trayCard(byId(games, 7), buf, 4)).toMatchObject({
       badge: "Your call",
@@ -594,6 +595,7 @@ describe("AC-3: tapping a side adds, removes or switches a pick", () => {
     expect(trayCard(byId(games, 5), { ...ou, side: "away" }, 4)).toMatchObject({
       badge: "Against model",
       why: "Model has the other side (OU +7)",
+      whyParts: null,
     });
     expect(trayCard(byId(games, 4), { ...ou, game_id: 4, side: "away", line: 17.5 }, 4).why).toBe(
       "Not in model's top 4 · Model ranks it #5 · 55% to cover",

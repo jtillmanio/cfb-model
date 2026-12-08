@@ -89,6 +89,7 @@ export function ContestTabs({ page, period }: { page: ContestPage; period: numbe
           picks={picks}
           now={page.now}
           minEdgePts={page.min_edge_pts}
+          calibrated={page.shell.calibrated}
           games={page.games}
           entries={page.entries}
         />

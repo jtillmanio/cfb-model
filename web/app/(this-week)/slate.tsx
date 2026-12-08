@@ -1,28 +1,35 @@
-import { Check, ChevronRight, Clock, History } from "lucide-react";
+import { Check, ChevronRight, Clock, History, ListOrdered } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { BestLinesBoard } from "@/app/picks/best-lines";
+import { CalibrationNote, CoverPercent } from "@/components/cover-percent";
 import { EdgePill } from "@/components/edge-pill";
 import { MarketCell } from "@/components/market-cell";
 import { ResultMarker } from "@/components/result-marker";
 import { TeamChip } from "@/components/team-chip";
 import { TierBadge } from "@/components/tier-badge";
 import {
+  comingWeek,
   type RowNote,
   type RowView,
   type Slate,
+  type SlateMode,
   type SlateWindow,
   noPicksNote,
   offseasonSeason,
   isPastWeek,
   recordStrip,
   rowView,
+  shownWeek,
   slateCaption,
   slateLegend,
+  slateViewHref,
   slateWindows,
   type TeamLine,
   type Tone,
 } from "@/lib/slate";
+import { formatThreshold } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { NoPicksStrip } from "./record-strip";
@@ -259,7 +266,7 @@ function CoverBar({ prob, clears }: { prob: number; clears: boolean }) {
 }
 
 /** One game. The whole row is the link; each cell is labelled by its column or its card line. */
-export function GameRow({ row, threshold }: { row: RowView; threshold: number }) {
+export function GameRow({ row, threshold, calibrated }: { row: RowView; threshold: number; calibrated: boolean }) {
   const home = row.home.abbr;
   const away = row.away.abbr;
   const { current, opener, snapshots, past } = row.market;
@@ -353,7 +360,7 @@ export function GameRow({ row, threshold }: { row: RowView; threshold: number })
           )}
         >
           <span className="md:hidden">Cover&nbsp;</span>
-          <span>{row.cover ?? "—"}</span>
+          <CoverPercent text={row.cover ?? "—"} calibrated={calibrated} />
           {row.coverProb !== null ? <CoverBar prob={row.coverProb} clears={clears} /> : null}
         </span>
         <span className="hidden justify-center md:flex">
@@ -389,10 +396,12 @@ function WindowSection({
   window,
   rules,
   past,
+  calibrated,
 }: {
   window: SlateWindow;
   rules: Slate["rules"];
   past: boolean;
+  calibrated: boolean;
 }) {
   const id = `window-${window.key}`;
   const picks = window.games.filter((g) => g.pick !== null).length;
@@ -405,6 +414,7 @@ function WindowSection({
             key={game.id}
             row={rowView(game, rules, undefined, past)}
             threshold={rules?.min_edge_pts ?? Number.POSITIVE_INFINITY}
+            calibrated={calibrated}
           />
         ))}
       </div>
@@ -412,8 +422,42 @@ function WindowSection({
   );
 }
 
+const MODE_LINK =
+  "inline-flex min-h-11 min-w-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-4 text-label font-medium md:flex-none";
+
+/** Slate | Best lines · n: two links, so the rows stay server-rendered and the page keeps its one call. */
+function ViewSwitch({ slate, mode }: { slate: Slate; mode: SlateMode }) {
+  const week = shownWeek(slate);
+  const coming = slate.shell ? comingWeek(slate.shell) : null;
+  const link = (target: SlateMode, label: string) => (
+    <Link
+      key={target}
+      href={slateViewHref(week, coming, target)}
+      prefetch={false}
+      aria-current={mode === target ? "page" : undefined}
+      data-view={target}
+      className={cn(
+        MODE_LINK,
+        mode === target ? "bg-accent font-semibold text-foreground" : "text-muted-foreground hover:bg-accent",
+      )}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav aria-label="This Week views" className="mb-3 flex gap-1 rounded-lg border bg-card p-1 md:w-fit">
+      {link("slate", "Slate")}
+      {link("best", `Best lines · ${slate.best_lines.rows.length}`)}
+    </nav>
+  );
+}
+
+function weekName(slate: Slate): string {
+  return slate.season_type === "postseason" ? "Postseason" : slate.week === null ? "This week's" : `Week ${slate.week}`;
+}
+
 /** The page's content for a loaded slate: the strip and chips, the windows, then the footer with the printed legend. */
-export function SlateView({ slate }: { slate: Slate }) {
+export function SlateView({ slate, mode = "slate" }: { slate: Slate; mode?: SlateMode }) {
   if (slate.offseason) {
     return (
       <SlatePage caption={slateCaption(slate)}>
@@ -426,6 +470,47 @@ export function SlateView({ slate }: { slate: Slate }) {
       </SlatePage>
     );
   }
+  // The shell's flag decides the label on every cover % (AC-5); no shell says nothing is proven.
+  const calibrated = slate.shell?.calibrated ?? false;
+
+  if (mode === "best") {
+    const shell = slate.shell;
+    const slateLink = slateViewHref(shownWeek(slate), shell ? comingWeek(shell) : null, "slate");
+    const threshold = slate.best_lines.min_edge_pts;
+    return (
+      <SlatePage caption={slateCaption(slate)}>
+        <ViewSwitch slate={slate} mode={mode} />
+        <BestLinesBoard
+          best={slate.best_lines}
+          calibrated={calibrated}
+          bin={shell?.calibration_bin ?? null}
+          version={shell?.model?.version ?? null}
+          week={weekName(slate)}
+          heading={
+            <>
+              <h2 className="text-panel font-semibold">Best lines to bet now</h2>
+              <p className="text-caption text-muted-foreground">
+                {threshold === null
+                  ? "Every line, ranked by the model's cover probability."
+                  : `Every line that clears the ${formatThreshold(threshold)}-pt threshold, ranked by the model's cover probability.`}
+              </p>
+            </>
+          }
+          emptyAction={
+            <Link
+              href={slateLink}
+              prefetch={false}
+              className="mt-3 inline-flex h-11 min-w-11 items-center gap-1.5 rounded-md border border-input px-3 text-label font-medium hover:bg-accent"
+            >
+              <ListOrdered aria-hidden className="size-3.5" />
+              See the slate
+            </Link>
+          }
+        />
+      </SlatePage>
+    );
+  }
+
   const past = isPastWeek(slate);
   const windows = slateWindows(slate.games);
   const strip = recordStrip(slate.games);
@@ -436,13 +521,18 @@ export function SlateView({ slate }: { slate: Slate }) {
         <div className="mb-3">
           {strip.segments.length > 0 ? <SlateStrip strip={strip} /> : <NoPicksStrip {...noPicksNote(slate)} />}
         </div>
+        <ViewSwitch slate={slate} mode={mode} />
         <div className="mb-3">
           <SlateChips />
         </div>
         <SlateFrame>
+          <CalibrationNote
+            calibrated={calibrated}
+            className="mb-2.5 rounded-lg border md:mb-0 md:rounded-none md:border-0 md:border-b"
+          />
           <SlateColumnHeader />
           {windows.map((window) => (
-            <WindowSection key={window.key} window={window} rules={slate.rules} past={past} />
+            <WindowSection key={window.key} window={window} rules={slate.rules} past={past} calibrated={calibrated} />
           ))}
           <div className="flex flex-col gap-1 px-1 pt-1 text-caption text-muted-foreground md:min-h-10 md:flex-row md:items-center md:justify-between md:gap-4 md:px-3 md:py-2 md:pl-11">
             <ShowingCount shown={slate.games.length} total={slate.counts.games} picks={picks} />

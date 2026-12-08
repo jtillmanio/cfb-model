@@ -466,6 +466,21 @@ export function weekHref(week: SlateWeek, coming: SlateWeek | null): string {
   return `/?season=${week.season}&week=${week.week}${type}`;
 }
 
+/** The slate's two views (TASK-087): the games by kickoff window, or the Best lines board. */
+export type SlateMode = "slate" | "best";
+
+/** `?view=best` opens Best lines; anything else, a repeated parameter included, is the slate. */
+export function parseSlateView(params: Params): SlateMode {
+  return params.view === "best" ? "best" : "slate";
+}
+
+/** The shown week's link in a view: `/`, `/?view=best`, `/?season=2026&week=5&view=best`. */
+export function slateViewHref(week: SlateWeek | null, coming: SlateWeek | null, view: SlateMode): string {
+  const base = week === null ? "/" : weekHref(week, coming);
+  if (view === "slate") return base;
+  return `${base}${base.includes("?") ? "&" : "?"}view=best`;
+}
+
 /** The nearest week with games before and after `current`, across seasons; null at either end. */
 export function weekNeighbours(
   weeks: SlateWeek[],

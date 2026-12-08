@@ -259,15 +259,23 @@ describe("filters (AC-3)", () => {
 describe("tabs and caption", () => {
   it("reads the tab from the URL, anything else being the week", () => {
     expect(parsePicksTab({ tab: "past" })).toBe("past");
-    expect(parsePicksTab({ tab: "best" })).toBe("week");
+    expect(parsePicksTab({ tab: "best" })).toBe("best");
     expect(parsePicksTab({})).toBe("week");
     expect(parsePicksTab({ tab: ["past", "past"] })).toBe("week");
   });
 
-  it("labels the tabs 'Week 6 · 9' and 'Past weeks · 5'", () => {
-    expect(picksTabs({ season_type: "regular", week: 6 }, 9, 5)).toEqual({ week: "Week 6 · 9", past: "Past weeks · 5" });
-    expect(picksTabs({ season_type: "postseason", week: 1 }, 2, 0)).toEqual({ week: "Postseason · 2", past: "Past weeks · 0" });
-    expect(picksTabs(null, 0, 0).week).toBe("This week · 0");
+  it("labels the tabs 'Week 6 · 9', 'Best lines · 10' and 'Past weeks · 5'", () => {
+    expect(picksTabs({ season_type: "regular", week: 6 }, 9, 5, 10)).toEqual({
+      week: "Week 6 · 9",
+      best: "Best lines · 10",
+      past: "Past weeks · 5",
+    });
+    expect(picksTabs({ season_type: "postseason", week: 1 }, 2, 0, 0)).toEqual({
+      week: "Postseason · 2",
+      best: "Best lines · 0",
+      past: "Past weeks · 0",
+    });
+    expect(picksTabs(null, 0, 0, 0).week).toBe("This week · 0");
   });
 
   it("captions the page", () => {
@@ -279,10 +287,12 @@ describe("links, legend and footer", () => {
   it("links a tab and a week: /picks, /picks?tab=past, /picks?season=2026&week=1", () => {
     expect(picksHref(null, "week")).toBe("/picks");
     expect(picksHref(null, "past")).toBe("/picks?tab=past");
+    expect(picksHref(null, "best")).toBe("/picks?tab=best");
     expect(picksHref({ season: 2026, season_type: "regular", week: 1 }, "week")).toBe("/picks?season=2026&week=1");
     expect(picksHref({ season: 2026, season_type: "postseason", week: 1 }, "past")).toBe(
       "/picks?season=2026&week=1&type=postseason&tab=past",
     );
+    expect(picksHref({ season: 2026, season_type: "regular", week: 6 }, "best")).toBe("/picks?season=2026&week=6&tab=best");
   });
 
   it("prints the legend with the units a win and a loss are worth at the price", () => {

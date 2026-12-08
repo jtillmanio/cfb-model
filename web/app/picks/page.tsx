@@ -28,6 +28,7 @@ import { PicksLoading } from "./loading";
 import { NoPastWeeks, NoPicks, PicksPage, PicksTabs } from "./picks-page";
 import { PicksRecordStrip } from "./picks-record-strip";
 import { PastWeeks } from "./past-weeks";
+import { BestLinesBoard } from "./best-lines";
 import { WeekPicks } from "./week-picks";
 
 export const metadata: Metadata = { title: "Picks · CFB Model" };
@@ -41,7 +42,7 @@ type Result = { ok: true; data: Picks } | { ok: false };
 // drawn as "API unreachable" inside the shell, with no saved copy (D-096).
 //
 // The week comes from the URL as This Week's does (`/picks?season=2026&week=5`, `&type=postseason`);
-// a bad or partial query is the coming week. `?tab=past` opens Past weeks.
+// a bad or partial query is the coming week. `?tab=past` opens Past weeks, `?tab=best` Best lines.
 export default async function PicksRoute({
   searchParams,
 }: {
@@ -102,14 +103,23 @@ function PicksContent({ data, asked, tab }: { data: Picks; asked: SlateWeek | nu
   const rows = current === null ? [] : weekRows(current.picks, threshold);
   const week = current === null ? null : weekStrip(current.record, current.picks);
   const groups = pastGroups(data.past_weeks);
-  const labels = picksTabs(current, rows.length, groups.length);
+  const labels = picksTabs(current, rows.length, groups.length, data.best_lines.rows.length);
   const name = current === null ? "this week" : current.season_type === "postseason" ? "Postseason" : `Week ${current.week}`;
+  const { calibrated, calibration_bin: bin, model } = data.shell;
   const weekAsked = current === null ? asked : { season: current.season, season_type: current.season_type, week: current.week };
 
   return (
     <PicksPage tabs={<PicksTabs active={tab} asked={asked} labels={labels} />}>
       <PicksRecordStrip season={season} week={week} />
-      {tab === "past" ? (
+      {tab === "best" ? (
+        <BestLinesBoard
+          best={data.best_lines}
+          calibrated={calibrated}
+          bin={bin}
+          version={model?.version ?? null}
+          week={name === "this week" ? "This week's" : name}
+        />
+      ) : tab === "past" ? (
         groups.length === 0 ? (
           <NoPastWeeks week={name} picks={rows.length} href={picksHref(asked, "week")} />
         ) : (
@@ -125,6 +135,7 @@ function PicksContent({ data, asked, tab }: { data: Picks; asked: SlateWeek | nu
           breakEven={breakEven(price)}
           footer={weekFooter(week!, rows)}
           legend={picksLegend(price)}
+          calibrated={calibrated}
         />
       )}
     </PicksPage>

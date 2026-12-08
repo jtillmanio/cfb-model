@@ -3,6 +3,7 @@
 import { Check, Lock, MoveUp, Timer } from "lucide-react";
 import { useState } from "react";
 
+import { CalibrationNote, CoverPercent } from "@/components/cover-percent";
 import { Badge } from "@/components/ui/badge";
 import { Toggle } from "@/components/ui/toggle";
 import { TeamChip } from "@/components/team-chip";
@@ -60,6 +61,8 @@ type Props = {
   now: string;
   /** The shown version's pick threshold (`ContestPageOut.min_edge_pts`); null with no rules */
   minEdgePts: number | null;
+  /** `shell.calibrated`: while false the cover %s are underlined and the table opens with the label. */
+  calibrated: boolean;
   onTap: (game: ContestGame, side: Side) => void;
 };
 
@@ -76,7 +79,7 @@ const TABLE =
 
 const CHIP_TONE = { better: "border-pos text-pos", worse: "border-neg text-neg" } as const;
 
-export function RankedSlate({ games, entries, picks, now, minEdgePts, onTap }: Props) {
+export function RankedSlate({ games, entries, picks, now, minEdgePts, calibrated, onTap }: Props) {
   const [filter, setFilter] = useState<SlateFilter>("all");
   const layout = slateLayout(filterGames(games, filter));
   const whole = slateLayout(games);
@@ -87,7 +90,7 @@ export function RankedSlate({ games, entries, picks, now, minEdgePts, onTap }: P
     differs: differsCount(games),
   };
   const full = entries.length >= picks;
-  const rowProps = { games, entries, picks, full, now, minEdgePts, onTap };
+  const rowProps = { games, entries, picks, full, now, minEdgePts, calibrated, onTap };
 
   return (
     <section aria-label="Ranked slate" className="flex flex-col gap-3">
@@ -111,6 +114,7 @@ export function RankedSlate({ games, entries, picks, now, minEdgePts, onTap }: P
       </div>
 
       <div className="rounded-lg border bg-card">
+        <CalibrationNote calibrated={calibrated} className="rounded-t-lg" />
         <div
           aria-hidden
           className={cn("hidden h-10 items-center gap-x-3 border-b px-3 text-label font-medium text-muted-foreground wide:grid", TABLE)}
@@ -129,7 +133,7 @@ export function RankedSlate({ games, entries, picks, now, minEdgePts, onTap }: P
           {layout.open.map((game) => (
             <GameRows key={game.id} game={game} {...rowProps}>
               {layout.cutoffAfter?.id === game.id && layout.nextBest ? (
-                <CutoffRow label={cutoffLabel(whole, picks)} next={layout.nextBest} />
+                <CutoffRow label={cutoffLabel(whole, picks)} next={layout.nextBest} calibrated={calibrated} />
               ) : null}
             </GameRows>
           ))}
@@ -171,6 +175,7 @@ function GameRows({
   full: boolean;
   now: string;
   minEdgePts: number | null;
+  calibrated: boolean;
   onTap: (game: ContestGame, side: Side) => void;
 }) {
   return (
@@ -181,7 +186,7 @@ function GameRows({
   );
 }
 
-function CutoffRow({ label, next }: { label: string; next: ContestGame }) {
+function CutoffRow({ label, next, calibrated }: { label: string; next: ContestGame; calibrated: boolean }) {
   const { rank, line, cover } = nextBestText(next);
   return (
     <li
@@ -194,7 +199,11 @@ function CutoffRow({ label, next }: { label: string; next: ContestGame }) {
       </span>
       <span aria-hidden className="hidden h-px flex-1 border-t border-dashed border-edge wide:block" />
       <span className="text-muted-foreground wide:ml-auto">
-        Next best <span className="font-semibold text-foreground">{`#${rank} ${line} · ${cover}`}</span>
+        Next best{" "}
+        <span className="font-semibold text-foreground">
+          {`#${rank} ${line} · `}
+          <CoverPercent text={cover} calibrated={calibrated} />
+        </span>
       </span>
     </li>
   );
@@ -208,6 +217,7 @@ function GameRow({
   full,
   now,
   minEdgePts,
+  calibrated,
   onTap,
 }: {
   game: ContestGame;
@@ -217,6 +227,7 @@ function GameRow({
   full: boolean;
   now: string;
   minEdgePts: number | null;
+  calibrated: boolean;
   onTap: (game: ContestGame, side: Side) => void;
 }) {
   const home = game.home.abbreviation ?? game.home.school;
@@ -375,8 +386,8 @@ function GameRow({
         <div className="min-w-0 wide:col-start-6 wide:row-start-1">
           <dt className="text-caption text-muted-foreground uppercase wide:hidden">Cover</dt>
           <dd className="flex flex-col">
-            <span className="flex items-center gap-1.5 font-semibold">
-              {cover}
+            <span data-cell="cover" className="flex items-center gap-1.5 font-semibold">
+              {cover === null ? null : <CoverPercent text={cover} calibrated={calibrated} />}
               <span aria-hidden className="hidden h-1 w-6 rounded-full bg-border sm:block">
                 <span
                   className={cn("block h-1 rounded-full", modelPick ? "bg-edge" : "bg-input")}

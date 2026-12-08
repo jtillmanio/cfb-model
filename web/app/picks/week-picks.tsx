@@ -4,6 +4,7 @@ import { ChevronRight, History } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { CalibrationNote, CoverPercent } from "@/components/cover-percent";
 import { EdgePill } from "@/components/edge-pill";
 import { ResultMarker } from "@/components/result-marker";
 import { TeamChip } from "@/components/team-chip";
@@ -157,7 +158,7 @@ function cardNote(status: RowStatus): string | null {
   return null;
 }
 
-function PickItem({ row, breakEven }: { row: PickRow; breakEven: number }) {
+function PickItem({ row, breakEven, calibrated }: { row: PickRow; breakEven: number; calibrated: boolean }) {
   const note = cardNote(row.status);
   return (
     <Link
@@ -254,11 +255,13 @@ function PickItem({ row, breakEven }: { row: PickRow; breakEven: number }) {
         </div>
         <Cell label="Cover*" className="md:flex md:flex-col md:items-end">
           <span className="text-body font-semibold">
-            <span data-cell="cover">{row.cover.text}</span>
+            <span data-cell="cover">
+              <CoverPercent text={row.cover.text} calibrated={calibrated} />
+            </span>
           </span>
           {row.cover.was ? (
             <span data-cell="cover-was" className="hidden text-caption text-muted-foreground md:block">
-              was {row.cover.was}
+              was <CoverPercent text={row.cover.was} calibrated={calibrated} />
             </span>
           ) : null}
           {row.cover.prob !== null ? <CoverBar prob={row.cover.prob} breakEven={breakEven} /> : null}
@@ -283,6 +286,7 @@ export function WeekPicks({
   breakEven,
   footer,
   legend,
+  calibrated,
 }: {
   rows: PickRow[];
   /** Break-even as a fraction, for the cover bars' tick. */
@@ -290,6 +294,8 @@ export function WeekPicks({
   /** `9 picks · 1 final · 2 live · 6 to play · avg CLV +0.3` and the legend, printed by `lib/picks.ts`. */
   footer: string;
   legend: string;
+  /** `shell.calibrated`: while false, the cover %s are underlined and the strip says they aren't proven odds. */
+  calibrated: boolean;
 }) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const conferences = conferenceOptions(rows);
@@ -300,6 +306,7 @@ export function WeekPicks({
         <PicksFilters filters={filters} onChange={setFilters} conferences={conferences} shown={shown.length} />
       </div>
       <div className="md:overflow-hidden md:rounded-lg md:border md:bg-card">
+        <CalibrationNote calibrated={calibrated} className="mb-2.5 rounded-lg border md:mb-0 md:rounded-none md:border-0 md:border-b" />
         <HeaderRow />
         {shown.length === 0 ? (
           <div
@@ -319,7 +326,7 @@ export function WeekPicks({
         ) : (
           <div className="flex flex-col gap-2.5 md:block">
             {shown.map((row) => (
-              <PickItem key={row.id} row={row} breakEven={breakEven} />
+              <PickItem key={row.id} row={row} breakEven={breakEven} calibrated={calibrated} />
             ))}
           </div>
         )}

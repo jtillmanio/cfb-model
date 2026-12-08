@@ -1,5 +1,6 @@
 import { RefreshCw } from "lucide-react";
 
+import { CoverPercent } from "@/components/cover-percent";
 import { type ImportPreview, movedRows, movedSummary, movedTitle, teamAbbr, type Tone } from "@/lib/contest";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +15,16 @@ import { TeamDot } from "./team-picker";
 const TONE: Record<Tone, string> = { muted: "text-muted-foreground", pos: "text-pos", neg: "text-neg" };
 const COLUMNS = "md:grid-cols-[minmax(0,1fr)_200px_140px_120px_200px]";
 
-export function RepasteDiff({ preview, picks }: { preview: ImportPreview; picks: number }) {
+export function RepasteDiff({
+  preview,
+  picks,
+  calibrated,
+}: {
+  preview: ImportPreview;
+  picks: number;
+  /** `shell.calibrated`: the cover %s are underlined while false. */
+  calibrated: boolean;
+}) {
   const moved = movedRows(preview, picks);
   if (moved.length === 0) return null;
   const same = preview.rows.length - moved.length;
@@ -75,11 +85,15 @@ export function RepasteDiff({ preview, picks }: { preview: ImportPreview; picks:
             <span aria-label="Cover %" className="flex items-center gap-1.5 text-label whitespace-nowrap md:justify-end">
               {row.cover ? (
                 <>
-                  <span className="text-muted-foreground">{row.cover.was}</span>
+                  <span className="text-muted-foreground">
+                    <CoverPercent text={row.cover.was} calibrated={calibrated} />
+                  </span>
                   <span aria-hidden className="text-muted-foreground">
                     →
                   </span>
-                  <span className="font-semibold">{row.cover.now}</span>
+                  <span className="font-semibold">
+                    <CoverPercent text={row.cover.now} calibrated={calibrated} />
+                  </span>
                 </>
               ) : (
                 <span className="text-muted-foreground">—</span>

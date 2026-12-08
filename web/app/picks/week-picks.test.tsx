@@ -41,9 +41,15 @@ const PICKS = [
   pick({ tier: "C", game: { id: 5, home: LSU } }),
 ];
 
-function renderWeek() {
+function renderWeek(calibrated = false) {
   return render(
-    <WeekPicks rows={weekRows(PICKS, 2.5)} breakEven={110 / 210} footer="5 picks · 1 final" legend="CLV = points" />,
+    <WeekPicks
+      rows={weekRows(PICKS, 2.5)}
+      breakEven={110 / 210}
+      footer="5 picks · 1 final"
+      legend="CLV = points"
+      calibrated={calibrated}
+    />,
   );
 }
 
@@ -148,5 +154,30 @@ describe("filters (AC-3)", () => {
     expect(screen.getByText("No picks match these filters")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(ids(container)).toHaveLength(5);
+  });
+});
+
+describe("the cover % label (TASK-087 AC-5)", () => {
+  it("underlines every cover % and names them UNCALIBRATED while the shell says so", () => {
+    const { container } = renderWeek(false);
+    const covers = container.querySelectorAll("[data-cell=cover] [data-cover-pct]");
+    expect(covers).toHaveLength(5);
+    for (const c of covers) expect(c.className).toContain("decoration-dotted");
+    expect(container.querySelectorAll("[data-slot=calibration-note]")).toHaveLength(1);
+    expect(screen.getByText("UNCALIBRATED")).toBeTruthy();
+    // The "was 60%" beside the cover is a cover % too.
+    const was = container.querySelector("[data-cell=cover-was] [data-cover-pct]")!;
+    expect(was.textContent).toBe("60%");
+    expect(was.className).toContain("decoration-dotted");
+  });
+
+  it("shows neither once it is calibrated", () => {
+    const { container } = renderWeek(true);
+    const covers = container.querySelectorAll("[data-cell=cover] [data-cover-pct]");
+    expect(covers).toHaveLength(5);
+    for (const c of covers) expect(c.className).not.toContain("decoration-dotted");
+    expect(screen.queryByText("UNCALIBRATED")).toBeNull();
+    expect(container.querySelector("[data-slot=calibration-note]")).toBeNull();
+    expect(container.querySelector("[data-cell=cover-was] [data-cover-pct]")?.className).not.toContain("decoration-dotted");
   });
 });

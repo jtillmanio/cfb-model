@@ -110,6 +110,7 @@ function ContestView({ result, contestId }: { result: Result; contestId: number 
           hero={week.paste}
           source={weekSource(page.games)}
           weekOpen={page.games.some((g) => !g.locked)}
+          calibrated={page.shell.calibrated}
         >
           <ContestTabs page={page} period={week.period} />
         </PasteFlow>

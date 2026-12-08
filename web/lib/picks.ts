@@ -33,14 +33,14 @@ type Side = PicksPick["side"];
 // ---------------------------------------------------------------------------------------------
 // Tabs and caption
 
-export type PicksTab = "week" | "past";
+export type PicksTab = "week" | "best" | "past";
 
-/** `?tab=past` opens Past weeks; anything else, a repeated parameter included, is the week. */
+/** `?tab=past` opens Past weeks, `?tab=best` Best lines; anything else, a repeated parameter included, is the week. */
 export function parsePicksTab(params: Record<string, string | string[] | undefined>): PicksTab {
-  return params.tab === "past" ? "past" : "week";
+  return params.tab === "past" || params.tab === "best" ? params.tab : "week";
 }
 
-/** `/picks`, `/picks?tab=past`, `/picks?season=2026&week=1[&type=postseason][&tab=past]`. */
+/** `/picks`, `/picks?tab=best`, `/picks?season=2026&week=1[&type=postseason][&tab=past]`. */
 export function picksHref(week: SlateWeek | null, tab: PicksTab): string {
   const query = new URLSearchParams();
   if (week !== null) {
@@ -48,7 +48,7 @@ export function picksHref(week: SlateWeek | null, tab: PicksTab): string {
     query.set("week", String(week.week));
     if (week.season_type === "postseason") query.set("type", "postseason");
   }
-  if (tab === "past") query.set("tab", "past");
+  if (tab !== "week") query.set("tab", tab);
   const text = query.toString();
   return text === "" ? "/picks" : `/picks?${text}`;
 }
@@ -57,15 +57,16 @@ export function picksCaption(): string {
   return "Model recommendations against the spread · every pick graded automatically";
 }
 
-/** The two tab labels: `Week 6 · 9` (the week's picks) and `Past weeks · 5`. */
+/** The three tab labels: `Week 6 · 9` (the week's picks), `Best lines · 10` (the ranked games) and `Past weeks · 5`. */
 export function picksTabs(
   week: Pick<SlateWeek, "season_type" | "week"> | null,
   picks: number,
   pastWeeks: number,
-): { week: string; past: string } {
+  bestLines: number,
+): { week: string; best: string; past: string } {
   const name =
     week === null ? "This week" : week.season_type === "postseason" ? "Postseason" : `Week ${week.week}`;
-  return { week: `${name} · ${picks}`, past: `Past weeks · ${pastWeeks}` };
+  return { week: `${name} · ${picks}`, best: `Best lines · ${bestLines}`, past: `Past weeks · ${pastWeeks}` };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -121,8 +121,8 @@ const TEXT = Array.from({ length: 30 }, (_, i) => (i === 27 ? "Hou Texans" : i =
   "\n",
 );
 
-function hero() {
-  render(<PasteFlow contestId={7} period={6} rules={RULES} hero />);
+function hero(calibrated = false) {
+  render(<PasteFlow contestId={7} period={6} rules={RULES} hero calibrated={calibrated} />);
   return screen.getByRole("textbox", { name: "The contest page's text" });
 }
 
@@ -319,7 +319,7 @@ describe("AC-4: a re-paste lists each moved line before Confirm", () => {
       }),
     });
     render(
-      <PasteFlow contestId={7} period={6} rules={RULES} hero={false} source="From Splash paste · Thu 10:00 PM · 10 games">
+      <PasteFlow contestId={7} period={6} rules={RULES} hero={false} calibrated={false} source="From Splash paste · Thu 10:00 PM · 10 games">
         <p>the week</p>
       </PasteFlow>,
     );
@@ -366,8 +366,42 @@ describe("AC-4: a re-paste lists each moved line before Confirm", () => {
     expect(moved.getByText("Better for TEX, now in top 4")).toBeTruthy();
   });
 
+  it("TASK-087 AC-5: underlines the before and after cover % while uncalibrated, and not once calibrated", async () => {
+    const moveOf = (cover: number) => ({
+      kind: "preview" as const,
+      preview: week6({
+        changes: [
+          {
+            index: 4,
+            game_id: 104,
+            contest_line_id: 9,
+            old_spread_home: 7,
+            old_captured_at: "2026-10-09T02:00:00Z",
+            new_spread_home: 6.5,
+            was: { rank: 5, top_n: false, cover_prob: 0.56, side: "away" as const, no_model: false },
+            now: { rank: 4, top_n: true, cover_prob: cover, side: "away" as const, no_model: false },
+          },
+        ],
+      }),
+    });
+    preview.mockResolvedValue(moveOf(0.59));
+    paste(hero(false), TEXT);
+    const diff = await screen.findByRole("region", { name: "Contest lines that moved" });
+    const covers = Array.from(diff.querySelectorAll("[data-cover-pct]"));
+    expect(covers.map((c) => c.textContent)).toEqual(["56%", "59%"]);
+    for (const c of covers) expect(c.className).toContain("decoration-dotted");
+    cleanup();
+
+    preview.mockResolvedValue(moveOf(0.59));
+    paste(hero(true), TEXT);
+    const again = await screen.findByRole("region", { name: "Contest lines that moved" });
+    const plain = Array.from(again.querySelectorAll("[data-cover-pct]"));
+    expect(plain).toHaveLength(2);
+    for (const c of plain) expect(c.className).not.toContain("decoration-dotted");
+  });
+
   it("has no Re-paste once every game is locked", () => {
-    render(<PasteFlow contestId={7} period={6} rules={RULES} hero={false} weekOpen={false} source="x" />);
+    render(<PasteFlow contestId={7} period={6} rules={RULES} hero={false} weekOpen={false} calibrated={false} source="x" />);
     expect(screen.queryByRole("button", { name: "Re-paste to update lines" })).toBeNull();
     expect(screen.getByText("Week 6 closed · results after the last game")).toBeTruthy();
   });
