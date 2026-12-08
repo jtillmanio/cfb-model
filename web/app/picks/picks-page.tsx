@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 // Picks (S-07, TASK-086): the page frame the loaded page, the skeleton and the empty states share.
 // The tabs are links (`/picks`, `/picks?tab=past`), so only the open tab's panel is rendered and
-// the page keeps its one API call; Best lines joins them in TASK-087.
+// the page keeps its one API call; Best lines is the third (`?tab=best`, TASK-087).
 
 export function PicksPage({ tabs, children }: { tabs?: ReactNode; children: ReactNode }) {
   return (
@@ -29,7 +29,7 @@ export function PicksPage({ tabs, children }: { tabs?: ReactNode; children: Reac
 const TAB =
   "inline-flex min-h-11 min-w-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-4 text-label font-medium md:flex-none";
 
-/** The Week and Past weeks tabs, labelled `Week 6 · 9` and `Past weeks · 5`. */
+/** The Week, Best lines and Past weeks tabs, labelled `Week 6 · 9`, `Best lines · 10` and `Past weeks · 5`. */
 export function PicksTabs({
   active,
   asked,
@@ -38,7 +38,7 @@ export function PicksTabs({
   active: PicksTab;
   /** The week asked for in the URL, kept when the tab changes. */
   asked: SlateWeek | null;
-  labels: { week: string; past: string };
+  labels: { week: string; best: string; past: string };
 }) {
   const link = (tab: PicksTab, label: string) => (
     <Link
@@ -59,6 +59,7 @@ export function PicksTabs({
   return (
     <nav aria-label="Picks views" className="flex gap-1 rounded-lg border bg-card p-1 md:w-auto">
       {link("week", labels.week)}
+      {link("best", labels.best)}
       {link("past", labels.past)}
     </nav>
   );

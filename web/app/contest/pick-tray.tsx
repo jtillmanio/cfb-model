@@ -49,6 +49,7 @@ export function ContestPicks({
   picks,
   now,
   minEdgePts,
+  calibrated,
   games,
   entries: saved,
 }: {
@@ -61,6 +62,8 @@ export function ContestPicks({
   now: string;
   /** The shown version's pick threshold, `ContestPageOut.min_edge_pts` */
   minEdgePts: number | null;
+  /** `shell.calibrated`: the ranked slate's cover %s are underlined and labelled while it is false. */
+  calibrated: boolean;
   games: readonly ContestGame[];
   entries: readonly ContestEntry[];
 }) {
@@ -140,7 +143,15 @@ export function ContestPicks({
             Every game has kicked off. Picks are final and results follow each game.
           </p>
         ) : null}
-        <RankedSlate games={games} entries={entries} picks={picks} now={now} minEdgePts={minEdgePts} onTap={tap} />
+        <RankedSlate
+          games={games}
+          entries={entries}
+          picks={picks}
+          now={now}
+          minEdgePts={minEdgePts}
+          calibrated={calibrated}
+          onTap={tap}
+        />
       </div>
       <PickTray
         games={games}

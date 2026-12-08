@@ -13,6 +13,8 @@ import {
   slateLegend,
   slateWindows,
   rowView,
+  parseSlateView,
+  slateViewHref,
   weekHref,
   weekLabel,
   weekNeighbours,
@@ -684,6 +686,23 @@ describe("weekHref", () => {
     expect(weekHref(W(2026, 5), W(2026, 6))).toBe("/?season=2026&week=5");
     expect(weekHref(W(2025, 1, "postseason"), W(2026, 6))).toBe("/?season=2025&week=1&type=postseason");
     expect(weekHref(W(2026, 5), null)).toBe("/?season=2026&week=5");
+  });
+});
+
+describe("slate view (TASK-087)", () => {
+  it("reads ?view=best as Best lines and anything else, a repeat included, as the slate", () => {
+    expect(parseSlateView({ view: "best" })).toBe("best");
+    expect(parseSlateView({ view: "slate" })).toBe("slate");
+    expect(parseSlateView({ view: ["best", "best"] })).toBe("slate");
+    expect(parseSlateView({})).toBe("slate");
+  });
+
+  it("keeps the week in the link: /, /?view=best, /?season=2026&week=5&view=best", () => {
+    expect(slateViewHref(W(2026, 6), W(2026, 6), "slate")).toBe("/");
+    expect(slateViewHref(W(2026, 6), W(2026, 6), "best")).toBe("/?view=best");
+    expect(slateViewHref(W(2026, 5), W(2026, 6), "best")).toBe("/?season=2026&week=5&view=best");
+    expect(slateViewHref(W(2026, 5), W(2026, 6), "slate")).toBe("/?season=2026&week=5");
+    expect(slateViewHref(null, null, "best")).toBe("/?view=best");
   });
 });
 

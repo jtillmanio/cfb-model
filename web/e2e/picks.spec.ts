@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { COLD_PREVIEW_URL } from "./test-env";
+import { COLD_PREVIEW_URL, CONTEST_WEB_URL } from "./test-env";
 
 // Picks (S-07, TASK-086) on the seeded fixture at the Picks clock (Sat 2026-10-10 2:15 PM ET,
 // playwright.config.ts): Week 6 has 9 picks (one final, two live, six to play) and weeks 1 to 5
@@ -290,6 +290,159 @@ test.describe("States (AC-5)", () => {
     // A loaded row is as tall as the skeleton's (a card on a phone carries a note on live and final picks).
     const loadedRow = (await olemiss(page).boundingBox())!.height;
     expect(Math.abs(loadedRow - drawnRow)).toBeLessThanOrEqual(viewport!.width < 768 ? 30 : 12);
+  });
+});
+
+// Best lines (journey 5, TASK-087) at the contest servers' clock, Thu 2026-10-08 10:00 PM ET
+// (playwright.config.ts): the seeded week-6 slate with its market lines and the Splash contest's.
+// Like the Contest journeys it runs against the API that clock is set on, and the page lays each
+// game out by width, so every check reads visible elements.
+
+const BEST_ROW = "a[data-slot=best-row]";
+
+test.describe("Best lines (journey 5, TASK-087)", () => {
+  // The contest call takes a second or more when the whole suite runs on the test DB.
+  const slow = expect.configure({ timeout: 30_000 });
+  test.describe.configure({ timeout: 90_000 });
+  test.use({ baseURL: CONTEST_WEB_URL });
+
+  const bet = (row: Locator) => visible(row.locator("[data-cell=bet]"));
+
+  async function openBest(page: Page, url = "/picks?tab=best") {
+    await page.goto(url);
+    await slow(page.locator(BEST_ROW).first()).toBeVisible();
+  }
+
+  test("AC-1, AC-2, AC-5: OU +7 first with the Splash tag and the market's line, the threshold line, the banner", async ({
+    page,
+  }) => {
+    await openBest(page);
+    await expect(page.getByRole("link", { name: /^Best lines · \d+$/ })).toHaveAttribute("aria-current", "page");
+
+    const first = page.locator(BEST_ROW).first();
+    await expect(bet(first)).toHaveText("OU +7");
+    await expect(visible(first.locator("[data-slot=source-tag]"))).toHaveText("Splash");
+    // The market's line at Thu 10 PM is the Thursday pull, OU +6 (the design's +6.5 is Saturday's).
+    await expect(visible(first.locator("[data-cell=other]"))).toHaveText(/^Market OU \+6 · \d+%$/);
+    await expect(visible(first.locator("[data-cell=cover]"))).toHaveText(/^\d+%$/);
+    await expect(visible(first.locator("[data-cell=edge]"))).toHaveText(/^\+\d\.\d OU$/);
+
+    // Ranked by cover %: the covers read high to low (within the rows above the line, then below it).
+    const rows = page.locator(BEST_ROW);
+    const count = await rows.count();
+    expect(count).toBeGreaterThan(4);
+    const covers: number[] = [];
+    for (let i = 0; i < count; i++) {
+      covers.push(parseInt(await visible(rows.nth(i).locator("[data-cell=cover]")).innerText(), 10));
+    }
+    const above = await rows.evaluateAll((els) => els.map((el) => (el as HTMLElement).hasAttribute("data-above")));
+    const clears = covers.filter((_, i) => above[i]);
+    const rest = covers.filter((_, i) => !above[i]);
+    expect(clears).toEqual([...clears].sort((a, b) => b - a));
+    expect(rest).toEqual([...rest].sort((a, b) => b - a));
+
+    // The dashed line falls between the last row that clears the rules and the first that doesn't.
+    const line = page.locator("[data-slot=pick-threshold]");
+    await expect(line).toContainText("Pick threshold · edge ≥ 2.5");
+    const around = await line.evaluate((el) => ({
+      before: (el.previousElementSibling as HTMLElement | null)?.hasAttribute("data-above") ?? null,
+      after: (el.nextElementSibling as HTMLElement | null)?.hasAttribute("data-above") ?? null,
+    }));
+    expect(around).toEqual({ before: true, after: false });
+
+    // The banner quotes the response's bin, and the badge is on screen.
+    await expect(page.locator("[data-slot=calibration-bin]")).toHaveText(/^In the backtest: \d+\.\d% predicted, \d+\.\d% hit\.$/);
+    await expect(visible(page.locator("[data-slot=uncalibrated-badge]")).first()).toBeVisible();
+    await expect(visible(page.locator("[data-cover-pct]")).first()).toHaveCSS("text-decoration-line", "underline");
+    await expect(visible(page.locator("[data-cover-pct]")).first()).toHaveCSS("text-decoration-style", "dotted");
+  });
+
+  test("AC-3: 'Splash only' leaves the games with a contest line, drops Iowa, Kentucky, Northwestern and Utah, and Ole Miss reads MISS +3", async ({
+    page,
+  }) => {
+    await openBest(page);
+    const all = page.locator(BEST_ROW);
+    const before = await all.count();
+    const hiddenSchools = ["Iowa", "Kentucky", "Northwestern", "Utah"];
+
+    // The games that have a contest line: the row is the contest's, or its other source is.
+    const withContest = await all.evaluateAll(
+      (els) =>
+        els.filter((el) => {
+          const other = el.querySelector("[data-cell=other]")?.textContent ?? "";
+          return (el as HTMLElement).dataset.source === "contest" || other.startsWith("Splash");
+        }).length,
+    );
+    expect(withContest).toBeGreaterThan(0);
+    expect(withContest).toBeLessThan(before);
+
+    // At both lines the market is the better one for Ole Miss, shown at +3.5.
+    await expect(bet(all.filter({ hasText: "Ole Miss" }).first())).toHaveText("MISS +3.5");
+    for (const school of hiddenSchools) await expect(all.filter({ hasText: school }).first()).toBeAttached();
+
+    await page.getByRole("button", { name: "Splash only" }).click();
+    await expect(page.getByRole("button", { name: "Splash only" })).toHaveAttribute("aria-pressed", "true");
+    await expect(all).toHaveCount(withContest);
+    await expect(bet(all.filter({ hasText: "Ole Miss" }).first())).toHaveText("MISS +3");
+    for (const school of hiddenSchools) await expect(all.filter({ hasText: school })).toHaveCount(0);
+    const hidden = page.locator("[data-slot=best-hidden]");
+    await expect(hidden).toContainText("Not in the contest, so hidden:");
+    for (const school of hiddenSchools) await expect(hidden).toContainText(school);
+    // Every row left is the contest's, and OU +7 is still first.
+    expect(await all.evaluateAll((els) => els.every((el) => (el as HTMLElement).dataset.source === "contest"))).toBe(true);
+    await expect(bet(all.first())).toHaveText("OU +7");
+
+    // Back to both: the dropped games return.
+    await page.getByRole("button", { name: "Splash + Market" }).click();
+    await expect(all).toHaveCount(before);
+    await expect(page.locator("[data-slot=best-hidden]")).toHaveCount(0);
+  });
+
+  test("AC-4: This Week's Slate / Best lines switch shows the same first row", async ({ page }) => {
+    await openBest(page);
+    const picksFirst = await bet(page.locator(BEST_ROW).first()).innerText();
+    const picksRows = await page.locator(BEST_ROW).count();
+
+    await page.goto("/");
+    await slow(page.getByRole("heading", { level: 1, name: "This Week" })).toBeVisible();
+    await page.getByRole("link", { name: /^Best lines · \d+$/ }).click();
+    await expect(page).toHaveURL(/\/\?view=best$/);
+    await slow(page.getByRole("heading", { name: "Best lines to bet now" })).toBeVisible();
+    await expect(page.locator(BEST_ROW)).toHaveCount(picksRows);
+    await expect(bet(page.locator(BEST_ROW).first())).toHaveText(picksFirst);
+    // And back to the slate.
+    await page.getByRole("link", { name: "Slate", exact: true }).click();
+    await slow(page.locator("a[data-slot=game-row]").first()).toBeVisible();
+  });
+
+  test("AC-5: This Week and the Contest slate carry the label too", async ({ page }) => {
+    await page.goto("/");
+    await slow(page.locator("a[data-slot=game-row]").first()).toBeVisible();
+    await expect(visible(page.locator("[data-slot=calibration-note] [data-slot=uncalibrated-badge]"))).toHaveCount(1);
+    await expect(visible(page.locator("[data-cover-pct]")).first()).toHaveCSS("text-decoration-style", "dotted");
+
+    await page.goto("/contest");
+    await slow(page.locator("[data-slot=contest-game]").first()).toBeVisible();
+    await expect(visible(page.locator("[data-slot=calibration-note] [data-slot=uncalibrated-badge]"))).toHaveCount(1);
+    await expect(visible(page.locator("[data-slot=contest-game] [data-cover-pct]")).first()).toHaveCSS(
+      "text-decoration-style",
+      "dotted",
+    );
+  });
+
+  test("AC-6: no sideways scroll and 44px targets on Picks › Best lines and This Week › Best lines", async (
+    { page },
+    testInfo,
+  ) => {
+    const widths = testInfo.project.name === "desktop" ? [1440, 768] : [390];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1024 });
+      for (const url of ["/picks?tab=best", "/?view=best"]) {
+        await openBest(page, url);
+        await noSideScroll(page);
+        await tapTargets(page);
+      }
+    }
   });
 });
 

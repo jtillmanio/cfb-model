@@ -105,13 +105,17 @@ describe("no picks and the tabs (AC-5)", () => {
       <PicksTabs
         active="week"
         asked={{ season: 2026, season_type: "regular", week: 5 }}
-        labels={{ week: "Week 5 · 9", past: "Past weeks · 4" }}
+        labels={{ week: "Week 5 · 9", best: "Best lines · 12", past: "Past weeks · 4" }}
       />,
     );
     const week = screen.getByRole("link", { name: "Week 5 · 9" });
     const pastTab = screen.getByRole("link", { name: "Past weeks · 4" });
+    const best = screen.getByRole("link", { name: "Best lines · 12" });
     expect(week.getAttribute("aria-current")).toBe("page");
     expect(pastTab.getAttribute("aria-current")).toBeNull();
     expect(pastTab.getAttribute("href")).toBe("/picks?season=2026&week=5&tab=past");
+    expect(best.getAttribute("href")).toBe("/picks?season=2026&week=5&tab=best");
+    // The board's order: Week, Best lines, Past weeks.
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Week 5 · 9", "Best lines · 12", "Past weeks · 4"]);
   });
 });

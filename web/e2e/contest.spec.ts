@@ -400,8 +400,14 @@ test.describe("journey 4: the default contest, read only", () => {
       await expect(slateRow(page, "Boise State").locator("[data-slot=tier]")).toHaveCount(0);
       // The edge pill and its tier badge fit their column: they never paint over the Model cell.
       for (const row of await page.locator("[data-slot=contest-game]").filter({ has: page.locator("[data-slot=tier]") }).all()) {
+        // A row's cells are measured only once they are on screen: `all()` is a list of positions,
+        // so a row the page re-renders between the list and the measure has no box (TASK-084 flake).
+        await expect(row.locator("[data-slot=model-cell]")).toBeVisible();
+        await expect(row.locator("[data-slot=badge]")).toBeVisible();
         const model = await row.locator("[data-slot=model-cell]").boundingBox();
         const pill = await row.locator("[data-slot=badge]").boundingBox();
+        expect(model, "the model cell has a box").not.toBeNull();
+        expect(pill, "the edge pill has a box").not.toBeNull();
         expect(pill!.x).toBeGreaterThanOrEqual(model!.x + model!.width);
       }
       // And no text in a row is cut off with an ellipsis (a team name squeezed by a wider column).

@@ -18,8 +18,19 @@ function renderSlate(
   entries: ContestEntry[] = [],
   onTap = vi.fn(),
   clock: { now: string; minEdgePts: number | null } = { now: weekPage("thu").now, minEdgePts: 2.5 },
+  calibrated = false,
 ) {
-  render(<RankedSlate games={games} entries={entries} picks={4} now={clock.now} minEdgePts={clock.minEdgePts} onTap={onTap} />);
+  render(
+    <RankedSlate
+      games={games}
+      entries={entries}
+      picks={4}
+      now={clock.now}
+      minEdgePts={clock.minEdgePts}
+      calibrated={calibrated}
+      onTap={onTap}
+    />,
+  );
   return onTap;
 }
 
@@ -285,5 +296,25 @@ describe("TASK-082 AC-4: a locked game in progress draws its clock, score and pi
     renderSlate(live(), [mine], vi.fn(), { now: weekPage("sat").now, minEdgePts: 2.5 });
     expect(row(1).querySelector("[data-slot=live-row]")).toBeNull(); // UNLV: locked, no period
     expect(document.querySelectorAll("[data-slot=live-row]")).toHaveLength(1);
+  });
+});
+
+describe("the cover % label (TASK-087 AC-5)", () => {
+  const covers = () => Array.from(document.querySelectorAll<HTMLElement>("[data-slot=contest-game] [data-cell=cover] [data-cover-pct]"));
+
+  it("underlines every cover % and opens the table with the UNCALIBRATED strip while the shell says so", () => {
+    const games = weekGames("thu");
+    renderSlate(games);
+    expect(covers().length).toBeGreaterThan(0);
+    for (const c of covers()) expect(c.className).toContain("decoration-dotted");
+    expect(document.querySelectorAll("[data-slot=calibration-note]")).toHaveLength(1);
+    expect(screen.getByText("UNCALIBRATED")).toBeTruthy();
+  });
+
+  it("shows neither once it is calibrated", () => {
+    renderSlate(weekGames("thu"), [], vi.fn(), { now: weekPage("thu").now, minEdgePts: 2.5 }, true);
+    expect(covers().length).toBeGreaterThan(0);
+    for (const c of covers()) expect(c.className).not.toContain("decoration-dotted");
+    expect(screen.queryByText("UNCALIBRATED")).toBeNull();
   });
 });

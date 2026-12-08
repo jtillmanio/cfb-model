@@ -36,6 +36,7 @@ function renderPicks(games: ContestGame[] = weekGames("thu"), entries: ContestEn
       picks={4}
       now={weekPage().now}
       minEdgePts={2.5}
+      calibrated={false}
       games={games}
       entries={entries}
     />,

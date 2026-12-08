@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { bestLines, quote, line, MISS as MISS_TEAM, LSU as LSU_TEAM } from "@/lib/best-lines-fixture";
 import type { Slate, SlateGame, SlateRules } from "@/lib/slate";
 
 import { SlateView } from "./slate";
@@ -39,6 +40,7 @@ function slate(rules: SlateRules): Slate {
     rules,
     counts: { games: 1, picks: 0 },
     games: [GAME],
+    best_lines: { contest: null, min_edge_pts: rules.min_edge_pts, rows: [] },
     shell: null,
   } as unknown as Slate;
 }
@@ -95,6 +97,7 @@ function response(over: Record<string, unknown>): Slate {
     rules: RULES,
     counts: { games: 1, picks: 0 },
     games: [GAME],
+    best_lines: { contest: null, min_edge_pts: 2.5, rows: [] },
     shell: null,
     ...over,
   } as unknown as Slate;
@@ -280,5 +283,89 @@ describe("a live game's status cell (TASK-082 AC-3)", () => {
     expect(final.querySelector("[data-slot=live-clock]")).toBeNull();
     cleanup();
     expect(cell(GAME).querySelector("[data-slot=live-clock]")).toBeNull();
+  });
+});
+
+// TASK-087: the cover % label follows the shell's flag, and the Slate / Best lines switch.
+
+const BIN = { low: 0.6, high: 0.65, count: 120, predicted: 0.625, hit_rate: 0.589 };
+const shell = (calibrated: boolean) => ({
+  calibrated,
+  calibration_bin: BIN,
+  model: { name: "cfb-v1", version: "v1.0" },
+  season: 2026,
+  season_type: "regular",
+  week: 6,
+  next_season: 2026,
+  next_week: 6,
+});
+
+describe("the cover % label (TASK-087 AC-5)", () => {
+  it("underlines each cover % and shows the UNCALIBRATED strip while the shell says uncalibrated", () => {
+    const { container } = render(<SlateView slate={response({ shell: shell(false) })} />);
+    const covers = container.querySelectorAll("[data-cell=cover] [data-cover-pct]");
+    expect(covers).toHaveLength(1);
+    expect(covers[0].textContent).toBe("61%");
+    expect(covers[0].className).toContain("decoration-dotted");
+    expect(screen.getByText("UNCALIBRATED")).toBeTruthy();
+  });
+
+  it("shows neither the underline nor the strip once calibrated", () => {
+    const { container } = render(<SlateView slate={response({ shell: shell(true) })} />);
+    const covers = container.querySelectorAll("[data-cell=cover] [data-cover-pct]");
+    expect(covers).toHaveLength(1);
+    expect(covers[0].className).not.toContain("decoration-dotted");
+    expect(screen.queryByText("UNCALIBRATED")).toBeNull();
+  });
+});
+
+describe("the Slate / Best lines switch (TASK-087 AC-4)", () => {
+  const withBest = (over: Record<string, unknown> = {}) =>
+    response({ shell: shell(false), best_lines: bestLines(), ...over });
+
+  it("is two links that keep the week, with the count of best lines on the second", () => {
+    render(<SlateView slate={withBest()} />);
+    const nav = screen.getByRole("navigation", { name: "This Week views" });
+    const links = Array.from(nav.querySelectorAll("a"));
+    expect(links.map((a) => a.textContent)).toEqual(["Slate", "Best lines · 5"]);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/", "/?view=best"]);
+    expect(links[0].getAttribute("aria-current")).toBe("page");
+  });
+
+  it("Best lines shows the same ranked rows as Picks, the threshold line and the banner, and none of the slate", () => {
+    const { container } = render(<SlateView slate={withBest()} mode="best" />);
+    expect(screen.getByRole("heading", { name: "Best lines to bet now" })).toBeTruthy();
+    const rows = Array.from(container.querySelectorAll("a[data-slot=best-row]"));
+    expect(rows.map((r) => r.getAttribute("data-rank"))).toEqual(["1", "2", "3", "4", "5"]);
+    expect(rows[0].querySelector("[data-cell=bet]")?.textContent).toBe("OU +7");
+    expect(container.querySelector("[data-slot=pick-threshold]")?.textContent).toContain("Pick threshold · edge ≥ 2.5");
+    expect(container.querySelector("[data-slot=calibration-banner]")).toBeTruthy();
+    expect(container.querySelector("a[data-slot=game-row]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Picks/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Best lines/ }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("shows 'Nothing clears 2.5 pts right now' when rows exist and none clears the threshold", () => {
+    const none = bestLines({
+      rows: [
+        line(1, { away: MISS_TEAM, home: LSU_TEAM, market: quote({ spread_home: -3.5, side: "away", cover_prob: 0.5, edge: 1 }) }),
+      ],
+    });
+    const { container } = render(<SlateView slate={withBest({ best_lines: none })} mode="best" />);
+    expect(container.querySelector("[data-slot=best-empty]")).toBeTruthy();
+    expect(screen.getByText("Nothing clears 2.5 pts right now")).toBeTruthy();
+    expect(screen.getByText(/v1\.0's threshold/)).toBeTruthy();
+    // The closest lines stay listed below the cutoff.
+    expect(container.querySelectorAll("a[data-slot=best-row]")).toHaveLength(1);
+    expect(container.querySelector("a[data-slot=best-row]")?.hasAttribute("data-above")).toBe(false);
+  });
+
+  it("shows 'No lines to rank yet' when lines haven't posted, with a way back to the slate", () => {
+    const { container } = render(<SlateView slate={withBest({ best_lines: bestLines({ rows: [] }) })} mode="best" />);
+    expect(container.querySelector("[data-slot=best-no-lines]")).toBeTruthy();
+    expect(screen.getByText("No lines to rank yet")).toBeTruthy();
+    expect(screen.getByText(/Week 6 lines haven't posted/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See the slate" }).getAttribute("href")).toBe("/");
+    expect(container.querySelector("a[data-slot=best-row]")).toBeNull();
   });
 });

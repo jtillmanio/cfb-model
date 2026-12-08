@@ -105,6 +105,12 @@ AC-1: `best-lines.test.ts`, `best-lines.test.tsx` and e2e journey 5. AC-2: the c
 
 **Files** (about 23, no schema; the owner allowed this past the 20-file M limit at the plan gate, 2026-12-08, so AC-5's label lands on every screen at once): the "Files likely touched" list, plus `lib/picks.ts`, `lib/picks.test.ts`, `lib/slate.ts`, `lib/slate.test.ts`, `app/picks/picks-page.tsx`, `app/picks/week-picks.test.tsx`, `app/(this-week)/slate.test.tsx`, `app/contest/ranked-slate.test.tsx`, `app/contest/page.tsx` and the client component between it and `RankedSlate` (to pass `calibrated`), `e2e/this-week.spec.ts`, and `e2e/contest.spec.ts` (the flake fix the Context asks for).
 
+**Revisions after approval** (found while building; each is the smaller change, flagged in the PR for the owner)
+1. **Badge placement.** The boards draw the UNCALIBRATED badge only on Picks › Best lines (the Cover % header and the banner). Every other cover column is too narrow for it (48 px on the tablet This Week grid, about 80 px in the phone cards' four-column grids), so This Week, Picks › Week and the Contest slate get one `CalibrationNote` strip (the badge and "Cover % ranks games; it isn't proven odds yet.") at the top of the table, and each cover value keeps the dotted underline. The helper also exports `CoverLabel` (Best lines' header) and `UncalibratedBadge`. Best lines keeps the header badge and the banner as planned.
+2. **Banner wording.** AC-5 quotes "<predicted>% predicted, <hit>% hit", so the banner reads "In the backtest: 62.5% predicted, 58.9% hit." (the plan's sentence, "games the model rated … covered …", is dropped).
+3. **Best lines layout breakpoint.** A card below 1440 and the board's table from 1440 (the plan said cards below 768): the board's nine columns need about 850 px and there is no tablet board. One banner above the board at every width.
+4. **This Week › Best lines hides the record strip** as well as the All / Picks only chips: the strip is the Picks only filter's button, which does nothing there.
+
 **Risks**
 - The badge on every phone card label adds weight; the boards show it on headers and banners. If the ui-verifier or owner finds it noisy, the card label can carry the "Cover*" marker instead (the Picks Mobile board). The dotted underline stays on every value either way.
 - Lighthouse on `/` and `/picks`: the Best lines view is only rendered under `?view=best` and `?tab=best`, so the default routes' budgets should not move.
