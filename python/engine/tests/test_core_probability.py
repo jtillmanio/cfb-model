@@ -14,6 +14,7 @@ from engine.core.probability import (
     cover_probability,
     edge,
     expected_value,
+    wilson_interval,
     win_probability,
 )
 
@@ -169,3 +170,25 @@ def test_near_a_key_number_the_liked_side_is_the_one_more_likely_to_cover() -> N
     assert cover.prob == pytest.approx(dist.prob_above(2.4, 2.5)) and cover.prob > 0.5
     # A bell curve never disagrees with the edge.
     assert cover_probability(2.4, -2.5, NormalMargin(SD)).side == "away"
+
+
+# The win %'s 95% range (D-132): Wilson's score interval, in the light core so the API reads it
+# (TASK-088, D-158). Expected values worked by hand from the formula, z = 1.959964.
+
+
+def test_wilson_on_31_24_is_43_3_to_68_6_percent() -> None:
+    low, high = wilson_interval(31, 24) or (0.0, 0.0)
+
+    # n 55, p 0.563636: center 0.559481, half-width 0.126784
+    assert (round(low, 4), round(high, 4)) == (0.4327, 0.6863)
+
+
+def test_wilson_stays_inside_0_and_1_at_the_extremes() -> None:
+    low, high = wilson_interval(5, 0) or (0.0, 0.0)
+
+    assert high == pytest.approx(1.0) and round(low, 4) == 0.5655
+    assert wilson_interval(0, 5) == pytest.approx((0.0, 1 - 0.5655), abs=1e-4)
+
+
+def test_wilson_with_nothing_graded_is_none() -> None:
+    assert wilson_interval(0, 0) is None

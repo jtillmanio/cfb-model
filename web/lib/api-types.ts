@@ -208,6 +208,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/py/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Performance
+         * @description Performance (performance.py): the shown version's live record and breakdowns for the
+         *     season asked (else the shell's), through `season_type` and `week` when given, or all-time
+         *     through it with `scope=all`; and its backtest, kept apart. Three queries in one wave, two
+         *     all-time (budget: ≤ 6).
+         */
+        get: operations["get_performance_api_py_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/py/picks": {
         parameters: {
             query?: never;
@@ -326,6 +349,71 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** BacktestAccuracyOut */
+        BacktestAccuracyOut: {
+            /** Closing Mae */
+            closing_mae: number;
+            /** Games */
+            games: number;
+            /** Mae */
+            mae: number;
+        };
+        /** BacktestBucketOut */
+        BacktestBucketOut: {
+            /** Label */
+            label: string;
+            /** Losses */
+            losses: number;
+            /** Picks */
+            picks: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /** Win Pct */
+            win_pct: number | null;
+            /** Wins */
+            wins: number;
+        };
+        /**
+         * BacktestOut
+         * @description The version's published summary (TASK-084), never added into the live numbers (D-071).
+         */
+        BacktestOut: {
+            accuracy: components["schemas"]["BacktestAccuracyOut"];
+            /** Calibrated */
+            calibrated: boolean;
+            /** Calibration */
+            calibration: components["schemas"]["CalibrationBinOut"][];
+            /** Gates */
+            gates: components["schemas"]["GateOut"][];
+            holdout: components["schemas"]["BacktestRunOut"] | null;
+            /** Pick Buckets */
+            pick_buckets: components["schemas"]["BacktestBucketOut"][];
+            validation: components["schemas"]["BacktestRunOut"];
+        };
+        /** BacktestRunOut */
+        BacktestRunOut: {
+            accuracy: components["schemas"]["BacktestAccuracyOut"];
+            /** Losses */
+            losses: number;
+            /** Picks */
+            picks: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /** Seasons */
+            seasons: number[];
+            /** Win Pct */
+            win_pct: number | null;
+            /** Win Pct High */
+            win_pct_high: number | null;
+            /** Win Pct Low */
+            win_pct_low: number | null;
+            /** Wins */
+            wins: number;
+        };
         /** BestContestOut */
         BestContestOut: {
             /** Id */
@@ -386,6 +474,21 @@ export interface components {
             spread_home: number;
             /** Tier */
             tier: ("A" | "B" | "C") | null;
+        };
+        /** CalibrationBinOut */
+        CalibrationBinOut: {
+            /** Count */
+            count: number;
+            /** Gap */
+            gap: number | null;
+            /** High Pct */
+            high_pct: number | null;
+            /** Hit Rate Pct */
+            hit_rate_pct: number | null;
+            /** Low Pct */
+            low_pct: number;
+            /** Predicted Pct */
+            predicted_pct: number | null;
         };
         /** ContestCountsOut */
         ContestCountsOut: {
@@ -898,6 +1001,20 @@ export interface components {
             /** Offense Pct */
             offense_pct: number;
         };
+        /** GateOut */
+        GateOut: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "n/a";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1093,6 +1210,136 @@ export interface components {
             side: ("home" | "away") | null;
             /** Top N */
             top_n: boolean;
+        };
+        /** PerfRecordOut */
+        PerfRecordOut: {
+            /** Avg Clv */
+            avg_clv: number | null;
+            /** Losses */
+            losses: number;
+            /** Pending */
+            pending: number;
+            /** Picks */
+            picks: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /** Units */
+            units: number;
+            /** Voids */
+            voids: number;
+            /** Win Pct */
+            win_pct: number | null;
+            /** Win Pct High */
+            win_pct_high: number | null;
+            /** Win Pct Low */
+            win_pct_low: number | null;
+            /** Wins */
+            wins: number;
+        };
+        /** PerfRowOut */
+        PerfRowOut: {
+            /** Avg Clv */
+            avg_clv: number | null;
+            /** Key */
+            key: string | null;
+            /** Losses */
+            losses: number;
+            /** Pending */
+            pending: number;
+            /** Picks */
+            picks: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /** Units */
+            units: number;
+            /** Voids */
+            voids: number;
+            /** Win Pct */
+            win_pct: number | null;
+            /** Wins */
+            wins: number;
+        };
+        /** PerfThroughOut */
+        PerfThroughOut: {
+            /** Season */
+            season: number;
+            /**
+             * Season Type
+             * @enum {string}
+             */
+            season_type: "regular" | "postseason";
+            /** Week */
+            week: number;
+        };
+        /** PerfWeekOut */
+        PerfWeekOut: {
+            /** Avg Clv */
+            avg_clv: number | null;
+            /** Cumulative Graded */
+            cumulative_graded: number;
+            /** Cumulative Units */
+            cumulative_units: number;
+            /** Losses */
+            losses: number;
+            /** Pending */
+            pending: number;
+            /** Picks */
+            picks: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /** Season */
+            season: number;
+            /**
+             * Season Type
+             * @enum {string}
+             */
+            season_type: "regular" | "postseason";
+            /** Units */
+            units: number;
+            /** Voids */
+            voids: number;
+            /** Week */
+            week: number;
+            /** Win Pct */
+            win_pct: number | null;
+            /** Wins */
+            wins: number;
+        };
+        /** PerformanceOut */
+        PerformanceOut: {
+            backtest: components["schemas"]["BacktestOut"] | null;
+            /** Break Even Pct */
+            break_even_pct: number;
+            /** Buckets */
+            buckets: components["schemas"]["PerfRowOut"][];
+            /** Conferences */
+            conferences: components["schemas"]["PerfRowOut"][];
+            /** First Pick At */
+            first_pick_at: string | null;
+            record: components["schemas"]["PerfRecordOut"] | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "season" | "all";
+            /** Season */
+            season: number | null;
+            /** Seasons */
+            seasons: number[];
+            shell: components["schemas"]["ShellOut"];
+            /** Sides */
+            sides: components["schemas"]["PerfRowOut"][];
+            through: components["schemas"]["PerfThroughOut"] | null;
+            /** Tiers */
+            tiers: components["schemas"]["PerfRowOut"][];
+            /** Weeks */
+            weeks: components["schemas"]["PerfWeekOut"][];
         };
         /** PickGameOut */
         PickGameOut: {
@@ -1971,6 +2218,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    get_performance_api_py_performance_get: {
+        parameters: {
+            query?: {
+                season?: number | null;
+                season_type?: ("regular" | "postseason") | null;
+                week?: number | null;
+                scope?: "season" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

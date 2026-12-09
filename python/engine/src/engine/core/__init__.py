@@ -24,6 +24,7 @@ from engine.core.probability import (
     cover_probability,
     edge,
     expected_value,
+    wilson_interval,
     win_probability,
 )
 from engine.core.spec import SPEC_SCHEMA_VERSION, ModelSpec, PickRules, UnresolvedSettingError
@@ -63,5 +64,6 @@ __all__ = [
     "pick",
     "pick_game",
     "rank",
+    "wilson_interval",
     "win_probability",
 ]

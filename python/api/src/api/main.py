@@ -20,7 +20,7 @@ from sqlalchemy import Connection, Engine, text
 from db.config import app_database_url, load_env
 from db.session import make_engine
 
-from . import clock, contest, contest_import, game, picks, shell, slate
+from . import clock, contest, contest_import, game, performance, picks, shell, slate
 from .auth import require_api_token
 from .contest import (
     ContestEntryOut,
@@ -40,6 +40,7 @@ from .contest_import import (
     ImportRefusalBody,
 )
 from .game import GameOut
+from .performance import PerformanceOut, Scope
 from .picks import PicksOut
 from .shell import ShellOut
 from .slate import SeasonType, SlateOut, Week
@@ -169,6 +170,27 @@ def get_picks(
     now = clock.now()
     found = run_wave(engine(), picks.queries(now, shell.SPORT, chosen, subject))
     return picks.picks_from(found, now, chosen)
+
+
+@router.get("/performance")
+def get_performance(
+    season: int | None = None,
+    season_type: SeasonType | None = None,
+    week: Annotated[int | None, Query(ge=1)] = None,
+    scope: Scope = "season",
+) -> PerformanceOut:
+    """Performance (performance.py): the shown version's live record and breakdowns for the
+    season asked (else the shell's), through `season_type` and `week` when given, or all-time
+    through it with `scope=all`; and its backtest, kept apart. Three queries in one wave, two
+    all-time (budget: ≤ 6)."""
+    if (season_type is None) != (week is None):
+        raise HTTPException(422, "give season_type and week together, or neither")
+    if week is not None and season is None:
+        raise HTTPException(422, "a week needs its season")
+    through = None if season_type is None or week is None else (season_type, week)
+    now = clock.now()
+    found = run_wave(engine(), performance.queries(now, shell.SPORT, season, through, scope))
+    return performance.performance_from(found, now, season, scope)
 
 
 @router.get("/games/{game_id}", responses={404: {"description": "No such game"}})

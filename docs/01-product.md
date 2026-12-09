@@ -255,7 +255,7 @@ Also from the same list, already planned: describing a prediction's contributing
 3. Until the calibration check in [04-model.md § 9](04-model.md#9-evaluation-protocol-fixed-2026-10-07) passes, every cover % carries the "UNCALIBRATED" badge and a dotted underline, and a banner quotes the backtest ("62.5% predicted, 58.9% hit").
 
 **F-09 Model track record**
-1. The Picks record strip and the Performance KPI tiles show the live 2026 record: "31-24-1", "56.4%" with a break-even tick at 52.4% and "95% range 43–70%", "+4.6u", "+7.6%" ROI, "+0.9 pts" avg CLV, and "56" picks.
+1. The Picks record strip and the Performance KPI tiles show the live 2026 record: "31-24-1", "56.4%" with a break-even tick at 52.4% and "95% range 43–69%" (Wilson's interval on 31-24, D-132; the design's "43–70%" is the normal approximation, TASK-088), "+4.6u", "+7.6%" ROI, "+0.9 pts" avg CLV, and "56" picks.
 2. Backtest numbers appear only inside a dashed "BACKTEST" frame ("Validation 2016–2023 · 54.1% · 1,184 picks"; "Holdout 2024–2025 · 53.2% · 263 picks") and are never added into live totals.
 3. Breakdown tables show tier, week, conference and favorite/underdog. For example, tier C reads "12-12 · 50.0% · −1.2u". Results come from the `pick_outcomes` and `model_record` views; there is no grading job.
 

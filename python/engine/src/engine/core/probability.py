@@ -223,6 +223,23 @@ def break_even(price: int = -110) -> float:
     return 1 / (1 + payout(price))
 
 
+_Z95 = NormalDist().inv_cdf(0.5 + 0.95 / 2)  # 1.959964
+
+
+def wilson_interval(wins: int, losses: int) -> tuple[float, float] | None:
+    """Wilson's 95% score interval for a win rate of `wins / (wins + losses)` (D-132): pushes and
+    voids are left out, as in win %. None with nothing graded. It stays inside [0, 1] and isn't
+    symmetric around the win rate, unlike the normal approximation, which matters on the small
+    samples a live season gives (TASK-088)."""
+    n = wins + losses
+    if n == 0:
+        return None
+    p, z2 = wins / n, _Z95 * _Z95
+    center = (p + z2 / (2 * n)) / (1 + z2 / n)
+    half = _Z95 / (1 + z2 / n) * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))
+    return max(0.0, center - half), min(1.0, center + half)
+
+
 def expected_value(prob: float, price: int = -110) -> float:
     """Units returned per unit risked: `p × payout − (1 − p)`."""
     return prob * payout(price) - (1 - prob)
