@@ -39,6 +39,7 @@ from engine.core.probability import (
     blended_margin,
     break_even,
     cover_probability,
+    wilson_interval,
     win_probability,
 )
 from engine.core.spec import ModelSpec, fixed
@@ -107,13 +108,8 @@ class Record:
 
     @property
     def interval(self) -> tuple[float, float] | None:
-        """Wilson's 95% score interval for the win %."""
-        if not self.graded:
-            return None
-        n, p, z2 = self.graded, self.wins / self.graded, _Z * _Z
-        center = (p + z2 / (2 * n)) / (1 + z2 / n)
-        half = _Z / (1 + z2 / n) * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))
-        return center - half, center + half
+        """Wilson's 95% score interval for the win % (`engine.core`'s, which the API reads too)."""
+        return wilson_interval(self.wins, self.losses)
 
 
 def grade(side: Side, margin: int, spread_home: float) -> Result:

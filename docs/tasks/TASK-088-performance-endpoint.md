@@ -1,14 +1,14 @@
 ---
 id: TASK-088
 title: Build the /performance endpoint
-status: Ready
+status: In progress
 depends_on: [TASK-084]
 size: M
 model: opus
 autonomy: attended
 ui: false
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: 0d1caa3
 ---
 
 # TASK-088 — Build the /performance endpoint
@@ -69,9 +69,34 @@ One API call returns everything Performance shows: the shown version's live reco
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- TASK-089 groups the conference rows for display (SEC, Big Ten, Big 12, ACC, "G5 & Ind"); the tier table's backtest column comes from the pick buckets (the summary has no per-tier record); the dashed units line is cumulative graded picks × 1.1 × validation ROI (approved at plan)
+- `docs/01-product.md` F-09 AC-1's "95% range 43–70%" is the normal approximation; D-132's Wilson interval on 31-24 is 43.3–68.6, "43–69%" (approved at plan)
+- Candidate decision D-193: where the Wilson interval lives, the conference and favorite/underdog rules, the all-time tally (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved 2026-12-09 at `0d1caa3`.
+
+1. **Wilson in the light core.** `engine.core.probability.wilson_interval(wins, losses)` (fractions; None when nothing is graded), exported from `engine.core`; `engine.backtest.metrics.Record.interval` calls it, so it lives once and the backtest's numbers are unchanged. Tested in `engine/tests/test_core_probability.py` (31-24 → 0.4327–0.6863, edge cases).
+2. **`api/performance.py`**, one wave on `picks.py`'s pattern: `shell` (the shown version, its season, and the backtest `metrics` it already reads: the summary is parsed from that row, no extra query); `record` (season scope only: `model_record`'s `week` rows through the through-week, and the newest week's `to_date`, `tier` and `bucket` rows); `picks` (the version's current market `pick_outcomes` rows, the season's or every season's, with the picked team's `team_seasons.conference`, side, line, result, units, risked and CLV; no clock filter, so the set is the one `model_record` counts). 3 queries, 2 for `scope=all`.
+3. **Parameters:** `season`, plus `season_type` and `week` together ("through week N"; a partial set is a 422), and `scope=season|all`. Default: the shell's season through its newest week with picks (the off-season: the season just ended).
+4. **Response** (percentages 0–100 throughout, as `model_record`; the summary's fractions are converted): `record` (W-L-P-V, pending, picks, win %, Wilson low/high, units, ROI, avg CLV), `break_even_pct` (100 · `break_even(-110)`), `weeks[]` (each week's W-L-P, units, cumulative units and cumulative graded picks: the units chart and the by-week table), `tiers[]`, `buckets[]`, `conferences[]`, `sides[]`, `backtest` (validation and holdout with their Wilson ranges, MAE vs closing, pick buckets, calibration bins with `gap` = hit − predicted, gates; null with no summary), `first_pick_at`, and the shell.
+5. **All-time** can't be summed from `model_record` rows (ROI and avg CLV aren't additive), so `scope=all` tallies the pick rows in Python by the view's rules; a test checks that tally against `model_record` (on the fixture all-time equals 2026).
+6. **Rules:** conference = the picked team's conference that season (no `team_seasons` row: null), one row per conference; favorite = laying points at the line picked at (home pick line < 0, away pick line > 0), underdog the reverse, line 0 a `pick'em` row listed only when it has picks.
+7. The route in `main.py`; `web/lib/api-types.ts` regenerated (`pnpm api:types`); D-193 in `docs/decisions.md`.
+
+**Files:** new `python/api/src/api/performance.py`, `python/api/tests/test_api_performance.py`; changed `python/api/src/api/main.py`, `python/engine/src/engine/core/probability.py`, `python/engine/src/engine/core/__init__.py`, `python/engine/src/engine/backtest/metrics.py`, `python/engine/tests/test_core_probability.py`, `web/lib/api-types.ts`, `docs/decisions.md`; close-out: `docs/tasks/TASK-089-performance-screen.md` (Context note), `docs/01-product.md` (F-09 AC-1).
+
+**Test strategy** (`python/api/tests/test_api_performance.py` unless noted):
+- AC-1: the route at 2:15 PM equals `model_record`'s newest `to_date` row field by field, break-even equals `engine.core`'s, the range equals `wilson_interval` on the W-L; through week 5: 31-24-1, 56.4, +4.6, +7.6, +0.9, 56.
+- AC-2: one entry per week with picks; cumulative units at week 5 +4.6.
+- AC-3: tiers A 7-3, B 12-9-1, C 12-12 and buckets equal `model_record`'s rows; weeks, conferences and sides each sum to the season's W-L-P and units.
+- AC-4: the backtest numbers; null with no summary; a newer backtest run with other numbers leaves every live field unchanged.
+- AC-5: a production version with a summary and no picks (`load`, constructed rows); `scope=all` equals 2026; the off-season clock returns 2026.
+- AC-6: a barrier counts the wave (≤ 6); 401 on a missing or bad token; the route is in the schema (the drift check is `pnpm test`); EXPLAIN shows the version filter at every picks scan.
+- Wilson: `python/engine/tests/test_core_probability.py`; the engine's backtest tests unchanged.
+
+**Risks:** a pick stamped after the fixture clock counts here as it does in `model_record` (D-174's caveat); the rows-per-conference shape depends on TASK-089 grouping it.
 
 ## Review log
 
