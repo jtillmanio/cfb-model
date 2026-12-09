@@ -341,16 +341,40 @@ def test_all_time_adds_up_every_season(db_conn: Connection):
 
 
 def test_the_off_season_reads_the_season_just_ended(
-    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, db_conn: Connection
 ):
     body = _get(client, make_token, monkeypatch, at=OFFSEASON_NOW)
+    newest = _view(db_conn, "to_date")[-1]
 
-    assert (body["season"], body["seasons"]) == (2026, [2026])
     assert body["shell"]["week"] is None  # no coming week: the off-season
-    record, shell = body["record"], body["shell"]["record"]
-    assert (record["wins"], record["losses"], record["pushes"]) == (
-        shell["wins"], shell["losses"], shell["pushes"]
-    )  # fmt: skip
+    assert (body["season"], body["seasons"]) == (2026, [2026])
+    assert body["through"] == {"season": 2026, "season_type": newest.season_type,
+                               "week": newest.week}  # fmt: skip
+    _equal_fields(body["record"], newest)
+
+
+def test_a_week_without_picks_has_no_entry(db_conn: Connection):
+    """Weeks 1 and 3 have picks and week 2 has none: units by week lists 1 and 3, the running
+    units carry across the gap."""
+    version = _shown(db_conn)
+    book = m.book(db_conn)
+    run = m.run(db_conn, version, 1, NOW - timedelta(days=30), run_type="scheduled")
+    for week in (1, 2, 3):
+        home, away = m.team(db_conn, f"gap-{week}-home"), m.team(db_conn, f"gap-{week}-away")
+        kickoff = NOW - timedelta(days=28 - 7 * week)
+        game = m.game(db_conn, home, away, kickoff, week=week)
+        if week != 2:
+            snapshot = m.line(db_conn, game, book, kickoff - timedelta(days=2), -3.0)
+            prediction = m.prediction(db_conn, run, version, game)
+            m.pick(db_conn, prediction, version, game, snapshot, kickoff - timedelta(days=1),
+                   side="home", line=-3.0)  # fmt: skip
+
+    for scope in ("season", "all"):
+        got = performance.load(db_conn, NOW, m.SPORT, scope=scope)  # type: ignore[arg-type]
+
+        assert [(w.week, w.units, w.cumulative_units) for w in got.weeks] == [
+            (1, 1.0, 1.0), (3, 1.0, 2.0)
+        ], scope  # fmt: skip
 
 
 # The conference and favorite/underdog rules (D-193)
