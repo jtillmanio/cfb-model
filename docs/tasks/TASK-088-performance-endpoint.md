@@ -1,7 +1,7 @@
 ---
 id: TASK-088
 title: Build the /performance endpoint
-status: In progress
+status: Review
 depends_on: [TASK-084]
 size: M
 model: opus
@@ -36,12 +36,12 @@ One API call returns everything Performance shows: the shown version's live reco
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `GET /api/py/performance` returns the shown version's 2026 KPIs equal field by field to `model_record`'s newest `to_date` row (W-L-P, picks, win %, units, ROI, avg CLV). It also returns the break-even (52.4, from `engine.core`) and the win %'s 95% Wilson range, which equals D-132's calculation on the same W-L. Asked for the season through week 5, the KPIs read 31-24-1, 56.4%, +4.6u, ROI +7.6%, avg CLV +0.9 and 56 picks.
-- [ ] AC-2: Units by week has one entry per week with picks, each with that week's units and the cumulative units to date. The cumulative value at week 5 is +4.6.
-- [ ] AC-3: Tiers and pick buckets come from the newest `to_date` row's `tier` and `bucket` rows. Through week 5 the tiers read A 7-3, B 12-9-1 and C 12-12. The week-of-season, conference and favorite/underdog breakdowns each add up to the season's W-L-P and units (a test sums them).
-- [ ] AC-4: A separate `backtest` object carries the shown version's published summary (TASK-084): validation (2016–2023, 54.1%, 1,184 picks, ROI +3.3%), holdout (2024–2025, 53.2%, 263 picks, ROI +1.6%), accuracy (MAE 12.9 vs closing 12.6), pick buckets, calibration bins with each gap (the 65%+ bin 59.6%, gap −5.4) and the gate statuses. It's null when the version has no summary. No live field changes when the summary's numbers change (a test).
-- [ ] AC-5: A version with a summary and no live picks returns empty live KPIs and series with the backtest intact (the boards' "no live picks yet"). `?scope=all` returns every season the version has picks in (on the fixture, equal to 2026). The off-season clock (Mon 2027-02-08 6:00 AM ET) returns the season just ended.
-- [ ] AC-6: The endpoint runs at most 6 queries in one wave on the seeded DB (a test counts them), rejects a missing or bad JWT, and `web/lib/api-types.ts` is regenerated (the drift check passes).
+- [x] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `GET /api/py/performance` returns the shown version's 2026 KPIs equal field by field to `model_record`'s newest `to_date` row (W-L-P, picks, win %, units, ROI, avg CLV). It also returns the break-even (52.4, from `engine.core`) and the win %'s 95% Wilson range, which equals D-132's calculation on the same W-L. Asked for the season through week 5, the KPIs read 31-24-1, 56.4%, +4.6u, ROI +7.6%, avg CLV +0.9 and 56 picks.
+- [x] AC-2: Units by week has one entry per week with picks, each with that week's units and the cumulative units to date. The cumulative value at week 5 is +4.6.
+- [x] AC-3: Tiers and pick buckets come from the newest `to_date` row's `tier` and `bucket` rows. Through week 5 the tiers read A 7-3, B 12-9-1 and C 12-12. The week-of-season, conference and favorite/underdog breakdowns each add up to the season's W-L-P and units (a test sums them).
+- [x] AC-4: A separate `backtest` object carries the shown version's published summary (TASK-084): validation (2016–2023, 54.1%, 1,184 picks, ROI +3.3%), holdout (2024–2025, 53.2%, 263 picks, ROI +1.6%), accuracy (MAE 12.9 vs closing 12.6), pick buckets, calibration bins with each gap (the 65%+ bin 59.6%, gap −5.4) and the gate statuses. It's null when the version has no summary. No live field changes when the summary's numbers change (a test).
+- [x] AC-5: A version with a summary and no live picks returns empty live KPIs and series with the backtest intact (the boards' "no live picks yet"). `?scope=all` returns every season the version has picks in (on the fixture, equal to 2026). The off-season clock (Mon 2027-02-08 6:00 AM ET) returns the season just ended.
+- [x] AC-6: The endpoint runs at most 6 queries in one wave on the seeded DB (a test counts them), rejects a missing or bad JWT, and `web/lib/api-types.ts` is regenerated (the drift check passes).
 
 ## Out of scope
 
@@ -69,9 +69,12 @@ One API call returns everything Performance shows: the shown version's live reco
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- TASK-089 groups the conference rows for display (SEC, Big Ten, Big 12, ACC, "G5 & Ind"); the tier table's backtest column comes from the pick buckets (the summary has no per-tier record); the dashed units line is cumulative graded picks × 1.1 × validation ROI (approved at plan)
-- `docs/01-product.md` F-09 AC-1's "95% range 43–70%" is the normal approximation; D-132's Wilson interval on 31-24 is 43.3–68.6, "43–69%" (approved at plan)
-- Candidate decision D-193: where the Wilson interval lives, the conference and favorite/underdog rules, the all-time tally (approved at plan)
+- TASK-089 groups the conference rows for display (SEC, Big Ten, Big 12, ACC, "G5 & Ind"); the tier table's backtest column comes from the pick buckets (the summary has no per-tier record); the dashed units line is cumulative graded picks × 1.1 × validation ROI → docs/tasks/TASK-089-performance-screen.md § Context (approved at plan)
+- `docs/01-product.md` F-09 AC-1's "95% range 43–70%" is the normal approximation; D-132's Wilson interval on 31-24 is 43.3–68.6, "43–69%" → docs/01-product.md § Observable outcomes for MVP features › F-09 (approved at plan)
+- Candidate decision: where the Wilson interval lives, the conference and favorite/underdog rules, the all-time tally → docs/decisions.md § D-193 (approved at plan)
+- All-time grades a later season's picks and then drops them when an earlier season is asked (schema review MINOR) → not tracked: accepted as is; bounded by one version's picks, and the default asks the latest season
+- `first_pick_at` can be after the clock under a fixture time, since the pick rows have no clock filter (spec review) → not tracked: cosmetic, and production's clock is wall time (D-174's caveat)
+- The test audit's optional suggestions not taken (compare `shell.record` in the immutability test; check buckets, conferences and sides at week 5 against the views) → not tracked: the sum tests and the to-date comparisons already cover them
 
 ## Plan
 
@@ -102,13 +105,18 @@ Approved 2026-12-09 at `0d1caa3`.
 
 _Filled by /implement-task. One line per round._
 
+- Verify R1 PASS (pytest 1,345, e2e 149) → R2 PASS after the review fixes (pytest 1,346, e2e 149)
+- Audit R1 PASS: every AC proven. Two tests strengthened: the off-season test is now compared with `model_record`, and a constructed gap week tests "one entry per week with picks"
+- Spec R1 APPROVE | Schema R1 APPROVE, with 3 MINORs fixed (a NULL-line pick no longer fails the request, the test is shown failing first; the EXPLAIN test asserts `game_id`; the all-time comparison uses approx); the fourth MINOR was accepted as is
+- Close-out check APPROVE (one section name corrected)
+
 ## Blocked
 
 _Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2 (both PASS)
+- Review rounds: 1 (spec), 1 (schema); audit 1
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 0 (the plan's hand-worked Wilson value, 0.4329–0.6859, was arithmetic slack, corrected to 0.4327–0.6863 before any code; not a change of approach)

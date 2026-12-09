@@ -30,6 +30,14 @@ Performance shows whether the model is working: the live season's record, win % 
 - **First Recharts chart (D-006).** Recharts isn't installed yet. Whichever of this task and TASK-091 (Game Detail) lands first adds it with `pnpm add` and records the JS bytes it adds; the other reuses it.
 - **Numbers come from the response.** At the Sat clock the season reads 32-24-1 (Tulane @ Memphis won Thursday), not F-09's 31-24-1 (through week 5). The ACs assert the response's values and the relationships between them.
 - **Pattern to copy:** `web/app/(this-week)/` (page, loading, error, shell), `web/components/data-table.tsx`, `filter-chips.tsx`.
+- *From TASK-088 (feat/task-088-performance-endpoint):* what the response gives, and what the board needs that the screen works out (D-193):
+  - `conferences` has one row per actual conference of the picked team (e.g. "Big 12", "American", "Pac-12", "Ind"; null for no conference), so the screen groups them into the board's SEC / Big Ten / Big 12 / ACC / "G5 & Ind".
+  - `sides` is favorite, underdog, then `pickem` and a null row only when they have picks.
+  - The tier table's backtest column ("56.5% · 241") has no per-tier record in the summary. Combine `backtest.pick_buckets` whose ranges match the tier thresholds (A = 5.0–7.0 + 7.0+, B = 3.5–5.0, C = 2.5–3.5), or drop the column.
+  - The units chart's dashed backtest line is each week's `cumulative_graded` × 1.1 × `backtest.validation.roi_pct` / 100.
+  - Every percentage is 0–100, and a calibration bin's `gap` is hit rate minus predicted (−5.4 on the 65%+ bin).
+  - The range is Wilson's: 43.3–68.6 through week 5, not the board's 43–70 (`docs/01-product.md` F-09 AC-1).
+  - `first_pick_at` dates the All-time note.
 
 ## Acceptance criteria
 
