@@ -1,7 +1,7 @@
 ---
 id: TASK-088
 title: Build the /performance endpoint
-status: Review
+status: Done
 depends_on: [TASK-084]
 size: M
 model: opus
