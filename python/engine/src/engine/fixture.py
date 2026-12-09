@@ -5,12 +5,14 @@ Every reference row has source = 'fixture', so it can never collide with a real 
 model registry has no source column; its rows are found by sport, market, name and version.
 Re-seeding changes nothing: reference rows are upserted, line snapshots, ratings, predictions and
 picks skip a key already stored, and a version or run that exists is reused. picks.json is written
-by its generator, generate_picks.py, beside it (TASK-040), and week6_filler.json, the Week 6 games
-the design doesn't draw, by generate_filler.py (TASK-055). nfl.json is the contest slate's four NFL
-games, under `sport_id 'nfl'` (TASK-069). contest.json is the user, the Splash work league, week 6's
-contest lines and entries, the standing and the `splash` team aliases (TASK-070), and
-contest_history.json, weeks 1-5's lines, entries and the model's contest picks with the two week-2
-games they need, is written by generate_contest.py (TASK-067, TASK-068).
+by its generator, generate_picks.py, beside it (TASK-040), week6_filler.json, the Week 6 games
+the design doesn't draw, by generate_filler.py (TASK-055), and week6_detail.json, every FBS team's
+week-6 unit ratings and Game Detail's large instance, by generate_detail.py (TASK-090). nfl.json
+is the contest slate's four NFL games, under `sport_id 'nfl'` (TASK-069). contest.json is the
+user, the Splash work league, week 6's contest lines and entries, the standing and the `splash`
+team aliases (TASK-070), and contest_history.json, weeks 1-5's lines, entries and the model's
+contest picks with the two week-2 games they need, is written by generate_contest.py (TASK-067,
+TASK-068).
 """
 
 from __future__ import annotations
@@ -305,15 +307,95 @@ def _scheduled_run(
     return run_id, finished
 
 
+INSERT_RATING = text(
+    "INSERT INTO team_ratings (model_run_id, model_version_id, team_id, season, season_type,"
+    " week, as_of, rating, off_rating, def_rating, components, prior_weight, created_at)"
+    " VALUES (:run_id, :version_id, :team_id, :season, 'regular', :week, :as_of, :rating, :off,"
+    " :def, CAST(:components AS jsonb), :prior_weight, :created_at) ON CONFLICT DO NOTHING"
+)
+
+
+Units = dict[str, dict[str, Any]]  # week6_detail.json's units by team
+
+
+def _units(detail: dict[str, Any]) -> tuple[int, Units]:
+    """The week whose units week6_detail.json holds, and each team's off, def and components."""
+    return detail["week"], {u["team"]: u for u in detail["units"]}
+
+
+def _unit_columns(units: tuple[int, Units], team: str, week: int) -> dict[str, Any]:
+    """A rating's off_rating, def_rating and components: the detail file's, in its week only."""
+    unit_week, by_team = units
+    unit = by_team.get(team, {}) if week == unit_week else {}
+    return {
+        "off": unit.get("off"),
+        "def": unit.get("def"),
+        "components": _jsonb(unit.get("components")),
+    }
+
+
+def _check_units(
+    conn: Connection, version_id: int, season: int, units: tuple[int, Units]
+) -> None:
+    """Ratings are reused, never changed, so a test DB seeded before TASK-090 would keep its
+    week-6 ratings without components (or with other ones) without a word."""
+    week, by_team = units
+    stored = {
+        r.source_id: (r.off_rating, r.def_rating, r.components)
+        for r in conn.execute(
+            text(
+                "SELECT t.source_id, r.off_rating, r.def_rating, r.components"
+                " FROM team_ratings r JOIN teams t ON t.id = r.team_id"
+                " JOIN model_runs m ON m.id = r.model_run_id"
+                " WHERE r.model_version_id = :v AND r.season = :season"
+                " AND r.season_type = 'regular' AND r.week = :week"
+                " AND m.run_type = 'scheduled' AND t.source = :source AND t.source_id = ANY(:teams)"
+            ),
+            {
+                "v": version_id,
+                "season": season,
+                "week": week,
+                "source": SOURCE,
+                "teams": list(by_team),
+            },
+        )
+    }
+    expected = {t: (u["off"], u["def"], u["components"]) for t, u in by_team.items()}
+    if stored != expected:
+        raise FixtureDrift(
+            "the test DB's week-6 unit ratings differ from week6_detail.json: rebuild the test DB"
+            " (drop and recreate its schema, then db:migrate:test and db:seed)"
+        )
+
+
+def _check_drivers(
+    conn: Connection, run_id: int, predictions: list[dict[str, Any]], game_ids: dict[str, int]
+) -> None:
+    """Predictions are reused, never changed: a test DB seeded before TASK-090 would keep the
+    board's driver labels without a word."""
+    for p in predictions:
+        stored = conn.execute(
+            text("SELECT drivers FROM predictions WHERE model_run_id = :r AND game_id = :g"),
+            {"r": run_id, "g": game_ids[p["game"]]},
+        ).scalar_one()
+        if stored != p.get("drivers"):
+            raise FixtureDrift(
+                f"the test DB's drivers for {p['game']} differ from models.json: rebuild the test"
+                " DB (drop and recreate its schema, then db:migrate:test and db:seed)"
+            )
+
+
 def _seed_models(
     conn: Connection,
     data: dict[str, Any],
     week_data: dict[str, Any],
     team_ids: dict[str, int],
     game_ids: dict[str, int],
+    units: tuple[int, Units],
 ) -> tuple[int, int, dict[str, int]]:
-    """The registry, its backtests, the weekly ratings and the week-6 predictions. Returns the
-    number of new ratings and predictions, and the version ids by version."""
+    """The registry, its backtests, the weekly ratings (week 6's with week6_detail.json's units)
+    and the week-6 predictions. Returns the number of new ratings and predictions, and the
+    version ids by version."""
     version_ids = _seed_versions(conn, data)
     for b in data["backtests"]:
         if b["metrics"] is not None:
@@ -355,14 +437,12 @@ def _seed_models(
         for b in data["backtests"]
         if b["version"] == ratings["version"]
     )
-    units = ratings["units"]
     rating_rows: list[dict[str, Any]] = []
     runs: dict[int, tuple[int, datetime]] = {}
     for i, week in enumerate(ratings["weeks"]):
         runs[week] = _scheduled_run(conn, version_id, ratings["season"], week, starts[week])
         run_id, finished = runs[week]
         for team, by_week in ratings["teams"].items():
-            unit = units["teams"].get(team, {}) if week == units["week"] else {}
             rating_rows.append(
                 {
                     "run_id": run_id,
@@ -372,21 +452,12 @@ def _seed_models(
                     "week": week,
                     "as_of": starts[week],
                     "rating": by_week[i],
-                    "off": unit.get("off"),
-                    "def": unit.get("def"),
+                    **_unit_columns(units, team, week),
                     "prior_weight": prior[str(week)],
                     "created_at": finished,
                 }
             )
-    new_ratings = conn.execute(
-        text(
-            "INSERT INTO team_ratings (model_run_id, model_version_id, team_id, season,"
-            " season_type, week, as_of, rating, off_rating, def_rating, prior_weight, created_at)"
-            " VALUES (:run_id, :version_id, :team_id, :season, 'regular', :week, :as_of, :rating,"
-            " :off, :def, :prior_weight, :created_at) ON CONFLICT DO NOTHING"
-        ),
-        rating_rows,
-    ).rowcount
+    new_ratings = conn.execute(INSERT_RATING, rating_rows).rowcount
 
     preds = data["predictions"]
     run_id, finished = runs[preds["week"]]
@@ -413,6 +484,7 @@ def _seed_models(
             for p in preds["games"]
         ],
     ).rowcount
+    _check_drivers(conn, run_id, preds["games"], game_ids)
     return new_ratings, new_predictions, version_ids
 
 
@@ -521,10 +593,11 @@ def _seed_filler(
     team_ids: dict[str, int],
     book_id: int,
     version_id: int,
+    units: tuple[int, Units],
 ) -> tuple[int, int, int]:
-    """week6_filler.json: its new teams, their ratings under the version's weekly runs, the
-    games, their lines and the week's predictions under the week's run (TASK-055). Returns the
-    number of new ratings, line snapshots and predictions."""
+    """week6_filler.json: its new teams, their ratings under the version's weekly runs (week 6's
+    with week6_detail.json's units), the games, their lines and the week's predictions under the
+    week's run (TASK-055). Returns the number of new ratings, line snapshots and predictions."""
     season = data["season"]
     team_ids = {**team_ids, **_seed_teams(conn, data)}
     starts = _week_starts(week_data)
@@ -536,12 +609,7 @@ def _seed_filler(
     weeks = models["ratings"]["weeks"]
     runs = {w: _scheduled_run(conn, version_id, season, w, starts[w]) for w in weeks}
     new_ratings = conn.execute(
-        text(
-            "INSERT INTO team_ratings (model_run_id, model_version_id, team_id, season,"
-            " season_type, week, as_of, rating, prior_weight, created_at)"
-            " VALUES (:run_id, :version_id, :team_id, :season, 'regular', :week, :as_of, :rating,"
-            " :prior_weight, :created_at) ON CONFLICT DO NOTHING"
-        ),
+        INSERT_RATING,
         [
             {
                 "run_id": runs[w][0],
@@ -551,6 +619,7 @@ def _seed_filler(
                 "week": w,
                 "as_of": starts[w],
                 "rating": r["by_week"][i],
+                **_unit_columns(units, r["team"], w),
                 "prior_weight": prior[str(w)],
                 "created_at": runs[w][1],
             }
@@ -583,6 +652,85 @@ def _seed_filler(
         ],
     ).rowcount
     return new_ratings, new_lines, new_predictions
+
+
+def _seed_history(
+    conn: Connection, detail: dict[str, Any], book_id: int, version_id: int
+) -> tuple[int, int]:
+    """week6_detail.json's histories (TASK-090): more pulls for a week-6 game already seeded, and
+    the version's re-evaluated picks at them, each on the game's week-6 prediction. Returns the
+    number of new line snapshots and picks."""
+    games = {
+        r.source_id: r.id
+        for r in conn.execute(
+            text(
+                "SELECT id, source_id FROM games"
+                " WHERE sport_id = :sport AND source = :s AND source_id = ANY(:ids)"
+            ),
+            {"sport": SPORT, "s": SOURCE, "ids": [h["game"] for h in detail["history"]]},
+        )
+    }
+    new_lines = _insert_lines(
+        conn,
+        [
+            {
+                "source_id": h["game"],
+                "lines": [{"kind": "snapshot", **s} for s in h["snapshots"]],
+            }
+            for h in detail["history"]
+        ],
+        games,
+        book_id,
+    )
+    rows = []
+    for h in detail["history"]:
+        game_id = games[h["game"]]
+        prediction_id = conn.execute(
+            text(
+                "SELECT p.id FROM predictions p JOIN model_runs r ON r.id = p.model_run_id"
+                " WHERE p.model_version_id = :v AND p.game_id = :g AND r.run_type = 'scheduled'"
+            ),
+            {"v": version_id, "g": game_id},
+        ).scalar_one()
+        snapshot_ids = {
+            r.captured_at: r.id
+            for r in conn.execute(
+                text(
+                    "SELECT id, captured_at FROM line_snapshots WHERE source = :s AND book_id = :b"
+                    " AND kind = 'snapshot' AND game_id = :g"
+                ),
+                {"s": SOURCE, "b": book_id, "g": game_id},
+            )
+        }
+        for p in h["picks"]:
+            rows.append(
+                {
+                    "prediction_id": prediction_id,
+                    "version_id": version_id,
+                    "game_id": game_id,
+                    "snapshot_id": snapshot_ids[_ts(p["snapshot"])],
+                    **{
+                        k: p[k]
+                        for k in (
+                            "market", "side", "line", "price", "model_prob", "edge_pts",
+                            "expected_value", "tier", "stake_units",
+                        )
+                    },  # fmt: skip
+                    "created_at": _ts(p["created_at"]),
+                }
+            )
+    new_picks = conn.execute(
+        text(
+            "INSERT INTO picks (prediction_id, model_version_id, game_id, line_snapshot_id,"
+            " market, side, line, price, model_prob, edge_pts, expected_value, tier,"
+            " stake_units, created_at)"
+            " VALUES (:prediction_id, :version_id, :game_id, :snapshot_id, :market, :side, :line,"
+            " :price, :model_prob, :edge_pts, :expected_value, :tier, :stake_units, :created_at)"
+            " ON CONFLICT (prediction_id, market, line_snapshot_id) DO NOTHING"
+        ),
+        rows,
+    ).rowcount
+    return new_lines, new_picks
 
 
 def _seed_nfl(conn: Connection, data: dict[str, Any], book_id: int) -> tuple[int, int]:
@@ -844,17 +992,27 @@ def seed_fixture() -> None:
     models = _load("models.json")
     picks = _load("picks.json")
     filler = _load("week6_filler.json")
+    detail = _load("week6_detail.json")
+    units = _units(detail)
     nfl = _load("nfl.json")
     with make_engine(url).begin() as conn:
         team_ids = _seed_teams(conn, teams)
         game_ids, lines, book_id = _seed_week(conn, week, team_ids)
-        ratings, predictions, version_ids = _seed_models(conn, models, week, team_ids, game_ids)
+        ratings, predictions, version_ids = _seed_models(
+            conn, models, week, team_ids, game_ids, units
+        )
         more_lines, more_predictions, new_picks = _seed_picks(
             conn, picks, week, team_ids, game_ids, book_id, version_ids[picks["version"]]
         )
         filler_ratings, filler_lines, filler_predictions = _seed_filler(
-            conn, filler, models, week, team_ids, book_id, version_ids[filler["version"]]
+            conn, filler, models, week, team_ids, book_id, version_ids[filler["version"]], units
         )
+        _check_units(conn, version_ids[detail["version"]], models["ratings"]["season"], units)
+        history_lines, history_picks = _seed_history(
+            conn, detail, book_id, version_ids[detail["version"]]
+        )
+        new_picks += history_picks
+        filler_lines += history_lines
         nfl_games, nfl_lines = _seed_nfl(conn, nfl, book_id)
         contest_data, history = _load("contest.json"), _load("contest_history.json")
         v1 = version_ids[picks["version"]]

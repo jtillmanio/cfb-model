@@ -20,7 +20,7 @@ from sqlalchemy import Connection, Engine, text
 from db.config import app_database_url, load_env
 from db.session import make_engine
 
-from . import clock, contest, contest_import, picks, shell, slate
+from . import clock, contest, contest_import, game, picks, shell, slate
 from .auth import require_api_token
 from .contest import (
     ContestEntryOut,
@@ -39,6 +39,7 @@ from .contest_import import (
     ImportPreviewOut,
     ImportRefusalBody,
 )
+from .game import GameOut
 from .picks import PicksOut
 from .shell import ShellOut
 from .slate import SeasonType, SlateOut, Week
@@ -168,6 +169,18 @@ def get_picks(
     now = clock.now()
     found = run_wave(engine(), picks.queries(now, shell.SPORT, chosen, subject))
     return picks.picks_from(found, now, chosen)
+
+
+@router.get("/games/{game_id}", responses={404: {"description": "No such game"}})
+def get_game(game_id: int) -> GameOut:
+    """Game Detail (game.py): one game's Number, line and pick history, drivers, margin
+    distribution and unit matchup. Six queries in one wave (budget: ≤ 6)."""
+    now = clock.now()
+    found = run_wave(engine(), game.queries(game_id, now, shell.SPORT))
+    out = game.game_from(found, now)
+    if out is None:
+        raise HTTPException(404, "no such game")
+    return out
 
 
 IMPORT_REFUSALS: dict[int | str, dict[str, Any]] = {
