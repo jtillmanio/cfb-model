@@ -305,10 +305,14 @@ def test_all_time_is_every_season_with_picks(
     every = _get(client, make_token, monkeypatch, "?scope=all")
 
     assert (every["scope"], every["seasons"]) == ("all", [2026])
-    for name in ("weeks", "tiers", "buckets", "conferences", "sides", "through", "backtest",
-                 "first_pick_at"):  # fmt: skip
+    for name in ("through", "backtest", "first_pick_at"):
         assert every[name] == season[name], name
+    # The tally and the view's numerics agree to rounding, not necessarily to the last bit.
     assert every["record"] == pytest.approx(season["record"])
+    for name in ("weeks", "tiers", "buckets", "conferences", "sides"):
+        assert len(every[name]) == len(season[name]), name
+        for mine, theirs in zip(every[name], season[name], strict=True):
+            assert mine == pytest.approx(theirs), name
 
 
 def test_all_time_adds_up_every_season(db_conn: Connection):
@@ -386,8 +390,10 @@ def test_a_picks_side_and_conference(db_conn: Connection):
     version = _shown(db_conn)
     book = m.book(db_conn)
     run = m.run(db_conn, version, 1, NOW - timedelta(days=30), run_type="scheduled")
+    # The last has no line: the column allows it, though the engine never writes one (schema
+    # review); it's listed under None rather than failing the request.
     cases = (("home", -3.0, "favorite"), ("away", 3.0, "favorite"), ("home", 3.0, "underdog"),
-             ("away", -3.0, "underdog"), ("home", 0.0, "pickem"))  # fmt: skip
+             ("away", -3.0, "underdog"), ("home", 0.0, "pickem"), ("home", None, None))  # fmt: skip
     for i, (side, line, _) in enumerate(cases):
         home, away = m.team(db_conn, f"side-{i}-home"), m.team(db_conn, f"side-{i}-away")
         db_conn.execute(
@@ -404,8 +410,8 @@ def test_a_picks_side_and_conference(db_conn: Connection):
     got = performance.load(db_conn, NOW, m.SPORT)
 
     assert [(s.key, s.picks) for s in got.sides] == [("favorite", 2), ("underdog", 2),
-                                                      ("pickem", 1)]  # fmt: skip
-    assert [(c.key, c.picks) for c in got.conferences] == [("Pytest East", 3), (None, 2)]
+                                                      ("pickem", 1), (None, 1)]  # fmt: skip
+    assert [(c.key, c.picks) for c in got.conferences] == [("Pytest East", 4), (None, 2)]
 
 
 # AC-6
@@ -484,3 +490,6 @@ def test_the_picks_and_records_are_read_for_the_shown_version_alone(
         assert node["Node Type"] != "Seq Scan", node
         applied = " ".join(node.get(k, "") for k in ("Index Cond", "Recheck Cond", "Filter"))
         assert "model_version_id" in applied, node
+        if (scope, name) == ("season", "picks"):  # the season's games reach the index too
+            cond = node.get("Index Cond") or node.get("Recheck Cond") or ""
+            assert "game_id" in cond, node

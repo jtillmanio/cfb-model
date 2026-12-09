@@ -50,7 +50,7 @@ PRICE = -110  # market picks are priced at −110 (D-132)
 
 _TIERS = ("A", "B", "C", None)
 _BUCKETS = ("<2.5", "2.5-3.5", "3.5-5.0", "5.0-7.0", "7.0+")  # pick_outcomes' edge_bucket labels
-_SIDES = ("favorite", "underdog", "pickem")
+_SIDES = ("favorite", "underdog", "pickem", None)
 
 
 class PerfTallyOut(BaseModel):
@@ -370,8 +370,12 @@ def _record(fields: Mapping[str, Any]) -> PerfRecordOut:
     return PerfRecordOut(**fields, win_pct_low=low, win_pct_high=high)
 
 
-def _side(row: Row[Any]) -> str:
-    """Favorite: laying points at the line picked at (`line` is the home spread)."""
+def _side(row: Row[Any]) -> str | None:
+    """Favorite: laying points at the line picked at (`line` is the home spread). The engine never
+    writes a spread pick without a line, but the column allows it: such a pick is listed under
+    None, so the breakdown still sums to the season (schema review)."""
+    if row.line is None:
+        return None
     laid = -row.line if row.side == "home" else row.line
     return "favorite" if laid > 0 else "underdog" if laid < 0 else "pickem"
 
