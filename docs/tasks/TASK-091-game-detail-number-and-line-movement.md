@@ -1,7 +1,7 @@
 ---
 id: TASK-091
 title: Build Game Detail: The Number, line movement and status states
-status: In progress
+status: Review
 depends_on: [TASK-090, TASK-087]
 size: M
 model: sonnet
@@ -36,11 +36,11 @@ Tapping a game opens its detail page. Above the fold is The Number: the market l
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, tapping Texas vs Oklahoma on This Week opens `/games/<id>`. At 1440 and 390 px, The Number is above the fold and shows Market TEX −6.5 (opened TEX −7, with a sparkline), Model TEX −1.3, Edge +5.2 OU with tier A, the cover %, Win TEX n% · OU n%, and "Picked at OU +6.5 · now OU +6.5 · CLV 0.0", each from the response through `format.ts`. `web/e2e/game-detail.spec.ts` runs journey 2 at 390 and 1440.
-- [ ] AC-2: The Line movement card is a Recharts step chart through every snapshot in the response, in order (Sun −7 → … → Sat −6.5), with a kickoff marker and the pick's point marked. A past-season game shows only two dots, open and close, joined by a dashed line and labelled as such, not as an error (component test).
-- [ ] AC-3: Purdue @ Ohio State shows the live status band (score, Q3 9:12) and The Number reads "Pregame · frozen at kickoff". UNLV @ Boise State shows the final band with 24–31 and its pick's result. Furman @ Clemson shows "No line yet" with the model's line and no edge or tier. Michigan @ Northwestern shows its edge as plain muted text with no tier (not a pick). Each matches its C3 frame.
-- [ ] AC-4: With the shell's `calibrated` false, The Number's cover % carries the UNCALIBRATED badge and dotted underline from TASK-087's helper. With it true, it doesn't.
-- [ ] AC-5: `loading.tsx` draws the skeleton at the loaded size, a failed call draws the error state inside the shell with no saved copy (D-096), and an unknown game id shows a not-found page inside the shell, not a 500.
+- [x] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, tapping Texas vs Oklahoma on This Week opens `/games/<id>`. At 1440 and 390 px, The Number is above the fold and shows Market TEX −6.5 (opened TEX −7, with a sparkline), Model TEX −1.3, Edge +5.2 OU with tier A, the cover %, Win TEX n% · OU n%, and "Picked at OU +6.5 · now OU +6.5 · CLV 0.0", each from the response through `format.ts`. `web/e2e/game-detail.spec.ts` runs journey 2 at 390 and 1440.
+- [x] AC-2: The Line movement card is a Recharts step chart through every snapshot in the response, in order (Sun −7 → … → Sat −6.5), with a kickoff marker and the pick's point marked. A past-season game shows only two dots, open and close, joined by a dashed line and labelled as such, not as an error (component test).
+- [x] AC-3: Purdue @ Ohio State shows the live status band (score, Q3 9:12) and The Number reads "Pregame · frozen at kickoff". UNLV @ Boise State shows the final band with 24–31 and its pick's result. Furman @ Clemson shows "No line yet" with the model's line and no edge or tier. Michigan @ Northwestern shows its edge as plain muted text with no tier (not a pick). Each matches its C3 frame.
+- [x] AC-4: With the shell's `calibrated` false, The Number's cover % carries the UNCALIBRATED badge and dotted underline from TASK-087's helper. With it true, it doesn't.
+- [x] AC-5: `loading.tsx` draws the skeleton at the loaded size, a failed call draws the error state inside the shell with no saved copy (D-096), and an unknown game id shows a not-found page inside the shell, not a 500.
 - [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `scripts/perf/routes.mjs` has a small and a large Game Detail route, and `budget.json` their budgets from this PR's fixture run.
 
 ## Out of scope
@@ -73,7 +73,7 @@ _Work noticed during this task and deliberately left out. Each bullet ends `→ 
 - "Plain English / Show the math" and its formula lines → not tracked: TASK-092 AC-1 owns them (approved at plan)
 - The Market cell's sparkline has no day labels under it (the board draws Sun / Tue / Thu / Sat; ui-verifier nit) → docs/tasks/TASK-094-game-detail-ats-and-recent-form.md § Context
 - Recharts added and the Game Detail build choices (sizing, token colours, labelling, fixed Lighthouse ids guarded by e2e, W-L-only header) → docs/decisions.md § D-194
-- UNLV @ Boise State, the fixture's only final, has no pick, so AC-3's "its pick's result" can't show on the seeded DB: the page reads "Final · UNLV 24, BSU 31" and "No pick · UNLV +10 covered". The final band with a graded pick (✓ Covered, Final CLV, Units; board C3b) is proven by `game.test.ts` (`bandView`) and the `StatusBand` render test in `the-number.test.tsx`, both on the UNLV game with a won pick added → not tracked: accepted as is by the owner (2026-12-11), AC-3 met by the e2e no-pick final plus those tests
+- UNLV @ Boise State, the fixture's only final, has no pick, so AC-3's "its pick's result" can't show on the seeded DB: the page reads "UNLV 24 · BSU 31" under FINAL and "No pick · UNLV +10 covered". The final band with a graded pick (✓ Covered, Final CLV, Units; board C3b) is proven by `game.test.ts` (`bandView`) and the `StatusBand` render test in `the-number.test.tsx`, both on the UNLV game with a won pick added → not tracked: accepted as is by the owner (2026-12-11), AC-3 met by the e2e no-pick final plus those tests
 
 ## Plan
 
@@ -101,13 +101,15 @@ _Approved 2026-12-11 by the owner, with both recommendations: the header shows W
 
 _Filled by /implement-task. One line per round._
 
+- Verify R1 PASS → R2 PASS (after review fixes) | Audit R1 PASS but AC-6 budgets UNPROVEN (filled from the CI fixture run, Phase 7) | Spec R1 CHANGES (numbers not through format.ts, AC-3 SPEC GAP, D-194 cells, bullet 4) → R2 APPROVE (AC-6 budgets pending) | UI R1 NOT RUN (dev DB at migration 0005, behind the code) → R2 PASS on the production build against the seeded test DB (3 nits fixed, 1 to TASK-094)
+
 ## Blocked
 
 _Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2
+- Review rounds: 2
+- First-pass AC FAILs: 1 (AC-1: the win split not through format.ts); AC-3 a spec gap the owner accepted; AC-6 budgets pending at review
+- Plan revisions after approval: 7 (listed under Plan › Revisions after approval)

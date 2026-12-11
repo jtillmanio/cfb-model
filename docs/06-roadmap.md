@@ -112,7 +112,7 @@ Phase 8  Multi-sport (NFL)
 - [x] Lighthouse gates measure a build served inside the job on the seeded fixture DB; PR previews are measured and reported, never gated (D-125, open question 5)
 - [ ] Each screen's PR adds its Lighthouse route(s) and budget (a small and a large instance for Game Detail and Team), measured on the fixture build; the large instance is fixture data (D-125)
 - [ ] Mobile layouts for This Week, Contest, Game Detail and Picks
-- [ ] Line movement: opening → current + sparkline in the slate's Market cell, full history on Game Detail
+- [x] Line movement: opening → current + sparkline in the slate's Market cell, full history on Game Detail
 - [x] Best lines board (in Picks): upcoming games ranked by cover % against the better of market/contest line, with an *uncalibrated* label until calibration passes
 - [ ] This week's record strip (This Week, Picks, Contest) + a `scores` job refreshing this week's scores during game windows
 - [ ] Team logos from CFBD (`teams.logo_url`) in the TeamChip slot everywhere, served without a third-party request (added 2026-11-01, D-146, M5.2)
