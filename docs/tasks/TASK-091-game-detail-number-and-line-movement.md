@@ -41,7 +41,7 @@ Tapping a game opens its detail page. Above the fold is The Number: the market l
 - [x] AC-3: Purdue @ Ohio State shows the live status band (score, Q3 9:12) and The Number reads "Pregame · frozen at kickoff". UNLV @ Boise State shows the final band with 24–31 and its pick's result. Furman @ Clemson shows "No line yet" with the model's line and no edge or tier. Michigan @ Northwestern shows its edge as plain muted text with no tier (not a pick). Each matches its C3 frame.
 - [x] AC-4: With the shell's `calibrated` false, The Number's cover % carries the UNCALIBRATED badge and dotted underline from TASK-087's helper. With it true, it doesn't.
 - [x] AC-5: `loading.tsx` draws the skeleton at the loaded size, a failed call draws the error state inside the shell with no saved copy (D-096), and an unknown game id shows a not-found page inside the shell, not a 500.
-- [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `scripts/perf/routes.mjs` has a small and a large Game Detail route, and `budget.json` their budgets from this PR's fixture run.
+- [x] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `scripts/perf/routes.mjs` has a small and a large Game Detail route, and `budget.json` their budgets from this PR's fixture run.
 
 ## Out of scope
 
@@ -111,5 +111,5 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 - Verify rounds: 2
 - Review rounds: 2
-- First-pass AC FAILs: 1 (AC-1: the win split not through format.ts); AC-3 a spec gap the owner accepted; AC-6 budgets pending at review
+- First-pass AC FAILs: 1 (AC-1: the win split not through format.ts); AC-3 a spec gap the owner accepted; AC-6 budgets filled from the PR's fixture run (Phase 7)
 - Plan revisions after approval: 7 (listed under Plan › Revisions after approval)
