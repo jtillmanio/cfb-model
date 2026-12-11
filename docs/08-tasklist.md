@@ -52,7 +52,7 @@ _Written by `/milestones` on 2026-10-08 from [06-roadmap.md](06-roadmap.md). Eac
 | F-02 Pick recommendations | M4.4 (logic), M5.6, M7.2 |
 | F-03 Contest mode | M2.8, M6.1, M6.4, M6.5, M6.6, M6.7 |
 | F-04 Contest vs market | M6.2, M6.5, M6.7, M7.3 |
-| F-05 Game detail | M7.6, M7.7, M7.8 |
+| F-05 Game detail | M7.6, M7.7, M7.8, M7.10 |
 | F-06 Line movement | M2.5 (`game_market`), M5.5, M5.6, M7.7 |
 | F-07 Best lines board | M7.3 |
 | F-09 Model track record | M4.6, M5.3 (sidebar card), M7.4, M7.5 |
@@ -232,6 +232,7 @@ _Written by `/milestones` on 2026-10-08 from [06-roadmap.md](06-roadmap.md). Eac
 | | M7.7 → TASK-091 | Build Game Detail: The Number, line movement and status states | ui | M | M7.6 | attended | S-03, F-05/F-06/F-10. First Recharts chart (D-006): line-movement step chart with kickoff marker, past seasons as open/close dashed. Status band for live/final ("Pregame · frozen at kickoff"), no line, not a pick. Design: `Game Detail Desktop.dc.html`, `Game Detail Mobile.dc.html`, `Game Detail States.dc.html`, `Pass C1` C3a–j; shots `05-game-detail-desktop.png`, `06-game-detail-mobile.png` |
 | | M7.8 → TASK-092 | Build Game Detail: drivers, margin distribution and unit matchup | ui | M | M7.7 | unattended | S-03, F-05 AC-2/3: neutral waterfall with running total (D-071), Plain English / Show the math, σ curve with 46/17/37 bar, percentile bars (D-073); manual adjustment drawn disabled, "Coming later". Design and shots as M7.7, plus `Charts.dc.html` |
 | | M7.9 → TASK-093 | Step Picks through weeks and filter Past weeks | ui, api | M | M7.2 | attended | Added at TASK-086's plan gate and spec review: `/picks` shows a static week label because the response lists no weeks, and the filters apply to the Week tab only where the board also filters Past weeks (with an "N of M picks match filters" footer). The week list is an API change |
+| | M7.10 → TASK-094 | Show ATS records and Recent form vs the spread on Game Detail | api, ui | M | M7.7 | attended | Added at TASK-091's plan gate: the header ships with W-L only because `/games/{id}` serves no ATS (D-192). Each team's ATS before the game and last five results against the closing line, point-in-time. Design: `Game Detail Desktop.dc.html`, `Game Detail Mobile.dc.html` (header `ats`, "Recent form vs the spread") |
 
 ## M8: Rank and navigate (Phase 4, part 4) — MVP
 
