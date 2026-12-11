@@ -14,8 +14,10 @@ import {
   formatLineNumber,
   formatLiveScore,
   formatLockCountdown,
+  formatMargin,
   formatModelLine,
   formatOrdinal,
+  formatPercent,
   formatPoints,
   formatPrice,
   formatRankMove,
@@ -312,5 +314,20 @@ describe("formatClockTime and formatThreshold (TASK-056)", () => {
   it("prints a pick threshold with one decimal", () => {
     expect(formatThreshold(2.5)).toBe("2.5");
     expect(formatThreshold(5)).toBe("5.0");
+  });
+});
+
+describe("formatMargin and formatPercent (TASK-091)", () => {
+  it("prints a margin or an edge unsigned, always one decimal", () => {
+    expect(formatMargin(31.24)).toBe("31.2");
+    expect(formatMargin(-1.25)).toBe("1.3");
+    expect(formatMargin(5)).toBe("5.0");
+    expect(formatMargin(-0.04)).toBe("0.0");
+  });
+
+  it("prints a probability as a whole percent", () => {
+    expect(formatPercent(0.6468)).toBe("65%");
+    expect(formatPercent(0.22)).toBe("22%");
+    expect(formatPercent(1)).toBe("100%");
   });
 });

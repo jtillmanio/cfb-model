@@ -76,4 +76,15 @@ describe("tokens only (AC-4)", () => {
     );
     expect(violations).toEqual([]);
   });
+
+  // Game Detail (TASK-091 AC-6): its panels and its Recharts chart, whose colours are props.
+  it("no file under web/app/games/ has one", () => {
+    const dir = fileURLToPath(new URL("../app/games/", import.meta.url));
+    const files = sourceFiles(dir);
+    expect(files.some((f) => f.endsWith("line-movement.tsx"))).toBe(true);
+    const violations = files.flatMap((file) =>
+      findViolations(readFileSync(file, "utf8")).map((name) => `${relative(dir, file)}: ${name}`),
+    );
+    expect(violations).toEqual([]);
+  });
 });

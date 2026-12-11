@@ -227,4 +227,36 @@ test.describe("API switched off and on (AC-3, AC-6)", () => {
     await expect(rows.first()).toBeVisible();
     await expect(alert).toHaveCount(0);
   });
+
+  // Game Detail (TASK-091, S-03) on the same switch server: Texas vs Oklahoma, the fixture's game 9
+  // (the Lighthouse route; web/e2e/game-detail.spec.ts holds the id to its game).
+  test("a Game Detail page load makes exactly one server-side API call", async ({ page, request }) => {
+    const before = await apiCalls(request);
+    await page.goto(`${SWITCH_WEB_URL}/games/9`);
+    await expect(page.locator("[data-slot=the-number]")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect((await apiCalls(request)) - before).toBe(1);
+  });
+
+  test("AC-5 (TASK-091): with the API stopped Game Detail shows API unreachable inside the shell, no Number, and Retry loads it", async ({
+    page,
+    request,
+  }) => {
+    const panel = page.locator("[data-slot=the-number]");
+    await control(request, "down");
+    await page.goto(`${SWITCH_WEB_URL}/games/9`);
+
+    const alert = page.getByRole("alert").filter({ hasText: "Couldn't reach the server" });
+    await expect(alert).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Couldn't load this game" })).toBeVisible();
+    // D-096: no saved copies, so no Number and no saved-copy sentence.
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByText(/saved copy/i)).toHaveCount(0);
+    await expect(page.getByRole("banner")).toContainText("Can't reach the server");
+
+    await control(request, "up");
+    await alert.getByRole("button", { name: "Retry" }).click();
+    await expect(panel).toBeVisible();
+    await expect(alert).toHaveCount(0);
+  });
 });

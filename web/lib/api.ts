@@ -16,6 +16,7 @@ import type {
   Side,
   StandingIn,
 } from "./contest";
+import type { Game } from "./game";
 import type { Picks } from "./picks";
 import { previewUserId } from "./preview";
 import type { Slate, SlateWeek } from "./slate";
@@ -117,6 +118,17 @@ export function getPicks(week?: SlateWeek | null): Promise<Picks> {
     week: String(week.week),
   });
   return signedGet<Picks>(`api/py/picks?${query}`);
+}
+
+// Game Detail (S-03, TASK-091): one game's Number, line history and the rest of the page, with
+// the shell block, in one call (TASK-090); null when there is no such game (a 404).
+export async function getGame(gameId: number): Promise<Game | null> {
+  try {
+    return await signedGet<Game>(`api/py/games/${gameId}`);
+  } catch (error) {
+    if (error instanceof Error && error.message.endsWith("failed with 404")) return null;
+    throw error;
+  }
 }
 
 // Contest (S-02, TASK-072): the screen's one call, for a contest id or else your first live

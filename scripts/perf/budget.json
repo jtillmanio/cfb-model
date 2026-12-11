@@ -58,6 +58,18 @@
       "jsBytes": 190000,
       "requests": 17,
       "a11y": 100
+    },
+    "game-detail": {
+      "docBytes": 56000,
+      "jsBytes": 360000,
+      "requests": 29,
+      "a11y": 100
+    },
+    "game-detail-large": {
+      "docBytes": 54000,
+      "jsBytes": 360000,
+      "requests": 29,
+      "a11y": 100
     }
   }
 }
