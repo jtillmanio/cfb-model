@@ -101,12 +101,13 @@ describe("one helper", () => {
   it("renders every formatted cover value, wherever it sits, through CoverPercent", () => {
     const READS = /\brow\.cover\b|cover\.(?:was|now|text)|coverText\(|nextBestText\(|formatCoverPct\(|row\.other\.cover|whyParts/;
     const readers = files.filter((f) => READS.test(f.text) && f.name !== "components/cover-percent.tsx");
-    // The six renderers today; a new one that reads a formatted cover must join this list and the helper.
+    // The seven renderers today; a new one that reads a formatted cover must join this list and the helper.
     expect(readers.map((f) => f.name).sort()).toEqual([
       "app/(this-week)/slate.tsx",
       "app/contest/pick-tray.tsx",
       "app/contest/ranked-slate.tsx",
       "app/contest/repaste-diff.tsx",
+      "app/games/[id]/the-number.tsx",
       "app/picks/best-lines.tsx",
       "app/picks/week-picks.tsx",
     ]);

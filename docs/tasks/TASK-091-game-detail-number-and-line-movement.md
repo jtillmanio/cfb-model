@@ -1,14 +1,14 @@
 ---
 id: TASK-091
 title: Build Game Detail: The Number, line movement and status states
-status: Ready
+status: In progress
 depends_on: [TASK-090, TASK-087]
 size: M
 model: sonnet
 autonomy: attended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: e79aa34
 ---
 
 # TASK-091 — Build Game Detail: The Number, line movement and status states
@@ -69,9 +69,30 @@ Tapping a game opens its detail page. Above the fold is The Number: the market l
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- The header's ATS records and the "Recent form vs the spread" card need each team's results against the line before the game, which `/games/{id}` doesn't serve; the header shows W-L only (approved at plan). The "Backtest check" sentence, first listed here too, was built from `shell.calibration_bin` (plan revision) → docs/tasks/TASK-094-game-detail-ats-and-recent-form.md (new, Draft), stub in docs/08-tasklist.md § M7 › M7.10
+- "Plain English / Show the math" and its formula lines → not tracked: TASK-092 AC-1 owns them (approved at plan)
+- Recharts added and the Game Detail build choices (sizing, token colours, labelling, fixed Lighthouse ids guarded by e2e, W-L-only header) → docs/decisions.md § D-194
+- UNLV @ Boise State, the fixture's only final, has no pick, so the final band with a graded pick (✓/✗, CLV, units) is proven by `game.test.ts` and `the-number.test.tsx` but not by e2e against the seeded DB → not tracked: accepted as is; the fixture's final game is TASK-090's (D-192), and the board's C3b frame is matched in the component test
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+_Approved 2026-12-11 by the owner, with both recommendations: the header shows W-L only (ATS goes to a new Draft task), and the Lighthouse routes use the fixture's fixed game ids, guarded by the e2e spec._
+
+**Steps**
+1. `web/lib/api.ts`: `getGame(id)`; a 404 returns `null`. `web/lib/game.ts` (+ `game.test.ts`, written first): the response type, The Number's text (market, opener, model line, edge, cover, win split, "Picked at … · now … · CLV …", frozen/no-line/not-a-pick variants), the status band's facts (live covering-by from score and line, final result, CLV, units, straight up), the explainer sentence, the gap line's positions, and the line chart's steps (favourite's side, change points, pick point, kickoff; past season = open and close only). All text through `format.ts`.
+2. `web/app/games/[id]/page.tsx`: This Week's pattern: one call, `raceWakeNote`, a failed call → `AppShell state="error"` + `ApiUnreachable`; nav marks This Week. A non-numeric id or a 404 → `notFound()` → `not-found.tsx` inside the shell. `loading.tsx` at the loaded size (pulse off under reduced motion); `error.tsx` the shell-less fallback.
+3. Header (in the page): breadcrumb, teams with rank and W-L, `vs`/`@` with the neutral `N`, kickoff, venue. No ATS, weather, star or Math toggle.
+4. `the-number.tsx`: the panel and its gap line (model vs market on one axis, the edge as a bar) and the explainer; cover % through `CoverPercent`/`CoverLabel` (TASK-087); edge pill + `TierBadge` only for a pick; muted text otherwise.
+5. `status-band.tsx`: live (LIVE · clock, away-first score, … Covering/Not covering) and final (FINAL, score, ✓/✗ result, CLV, units, straight up), per Game Detail States / C3.
+6. `line-movement.tsx` (client): `pnpm --dir web add recharts`; a step line through every snapshot, labels where the line changed, kickoff `ReferenceLine`, the pick's `ReferenceDot`; past season: two dots joined by a dashed line, captioned as open and close only. Colours are `var(--…)` tokens. At 1440 the card sits in the board's right column.
+7. Tests: `the-number.test.tsx` (states, AC-4 calibrated on/off), `line-movement.test.tsx` (steps in order, kickoff, pick point, past season); `web/e2e/game-detail.spec.ts` at 390 and 1440 (journey 2 tapped from This Week, the four C3 games, unknown id, failed call, no side scroll, 44 px targets, and the two Lighthouse paths land on their games).
+8. `scripts/perf/routes.mjs`: `game-detail` (Texas vs Oklahoma) and `game-detail-large` (NC State @ Michigan State) at the fixture's ids; `budget.json` and `docs/02-architecture.md` › Performance checks from this PR's fixture run; › End-to-end journeys › 2 corrected if the fixture's cover % isn't 63%.
+
+**Files:** `web/lib/{api,game,game.test}.ts`; `web/app/games/[id]/{page,loading,error,not-found,the-number,status-band,line-movement}.tsx` and `{the-number,line-movement}.test.tsx`; `web/package.json`, `pnpm-lock.yaml` (via pnpm); `web/e2e/game-detail.spec.ts`; `scripts/perf/{routes.mjs,budget.json}`; `docs/02-architecture.md`. About 19 with the lockfile.
+
+**Test strategy:** AC-1 → e2e journey 2 + `game.test.ts`; AC-2 → `line-movement.test.tsx`; AC-3 → `the-number.test.tsx` + e2e; AC-4 → `the-number.test.tsx`; AC-5 → e2e (unknown id, failed call) + loading at size by ui-verifier; AC-6 → e2e widths/targets, `tokens-only.test.ts`, `perf.test.ts`.
+
+**Risks:** Recharts adds client JS (recorded with the budget). The board's backtest-check sentence is left out (no data). "Kicks off in …" follows whatever clock This Week uses.
 
 ## Review log
 

@@ -20,6 +20,13 @@ export const ROUTES = [
   { id: "picks", path: "/picks", signedIn: true },
   { id: "contest", path: "/contest", signedIn: true },
   { id: "design-system", path: "/design-system", signedIn: true },
+  // Game Detail (TASK-091): the small instance is Texas vs Oklahoma (`2026-w6-tex-ou`, five pulls,
+  // one pick), the large one NC State @ Michigan State (`2026-w6-ncst-msu`, twenty pulls and six
+  // pick rows, TASK-090). The ids are the fixture's: the fixture run seeds a fresh database the
+  // same way every time, as e2e does. web/e2e/game-detail.spec.ts opens both paths and fails if
+  // either stops landing on its game (owner's choice at TASK-091's plan gate).
+  { id: "game-detail", path: "/games/9", signedIn: true },
+  { id: "game-detail-large", path: "/games/71", signedIn: true },
 ];
 
 // The screen-to-screen taps the fixture run times (TASK-014, 02 › Performance checks (Lighthouse) ›

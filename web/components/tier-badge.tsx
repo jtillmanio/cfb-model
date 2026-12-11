@@ -8,28 +8,33 @@ import { cn } from "@/lib/utils";
 
 export type Tier = "A" | "B" | "C";
 
-const tierVariants = cva(
-  "inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-caption font-bold",
-  {
-    variants: {
-      tier: {
-        A: "bg-tier-a text-tier-a-foreground",
-        B: "bg-tier-b text-tier-b-foreground",
-        C: "bg-tier-c text-tier-c-foreground ring-1 ring-inset ring-tier-b",
-      },
+const tierVariants = cva("inline-flex shrink-0 items-center justify-center font-bold", {
+  variants: {
+    size: {
+      default: "size-5 rounded-sm text-caption",
+      // The Number on Game Detail (Game Detail Desktop board): 28px, beside the large edge pill.
+      lg: "size-7 rounded-md text-body",
+    },
+    tier: {
+      A: "bg-tier-a text-tier-a-foreground",
+      B: "bg-tier-b text-tier-b-foreground",
+      C: "bg-tier-c text-tier-c-foreground ring-1 ring-inset ring-tier-b",
     },
   },
-);
+  defaultVariants: { size: "default" },
+});
 
 type TierBadgeProps = {
   /** null when the game is not a pick. */
   tier: Tier | null;
   /** Adds the words ("Tier A") after the letter. */
   label?: boolean;
+  /** `lg`: 28px, for The Number. */
+  size?: "default" | "lg";
   loading?: boolean;
 };
 
-export function TierBadge({ tier, label, loading }: TierBadgeProps) {
+export function TierBadge({ tier, label, size, loading }: TierBadgeProps) {
   if (loading) {
     return <span aria-hidden className="block size-5 shrink-0 rounded-sm bg-secondary" />;
   }
@@ -41,7 +46,7 @@ export function TierBadge({ tier, label, loading }: TierBadgeProps) {
     );
   }
 
-  const badge = <span className={cn(tierVariants({ tier }))}>{tier}</span>;
+  const badge = <span className={cn(tierVariants({ tier, size }))}>{tier}</span>;
   if (!label) return badge;
   return (
     <span className="inline-flex items-center gap-1.5">
