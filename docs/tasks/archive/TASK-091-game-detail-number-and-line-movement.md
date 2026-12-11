@@ -1,7 +1,7 @@
 ---
 id: TASK-091
 title: Build Game Detail: The Number, line movement and status states
-status: Review
+status: Done
 depends_on: [TASK-090, TASK-087]
 size: M
 model: sonnet
