@@ -478,7 +478,8 @@ export function explainer(game: Game): Explainer | null {
   const { model, rules } = game;
   if (model === null) return null;
   const current = game.market.current_spread_home;
-  const modelBy = Math.abs(model.pred_margin);
+  // Compared as printed, so a model at 6.46 against a 6.5 line is not "only 6.5".
+  const modelBy = Number(formatMargin(model.pred_margin));
   const modelByText = formatMargin(model.pred_margin);
   const modelEven = modelByText === formatMargin(0);
   const modelSide: Side = model.pred_margin > 0 ? "home" : "away";

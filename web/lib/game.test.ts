@@ -172,6 +172,13 @@ describe("gapView and explainer", () => {
     );
     expect(explainer(PUR_OSU)?.text).toContain("it points to Ohio State giving the points.");
   });
+
+  it("says 'only' by the printed numbers: a model at 6.46 reads 6.5, the same as the market", () => {
+    const model = { ...TEX_OU.model!, pred_margin: -6.46, edge: 0.04, tier: null, side: null };
+    const text = explainer({ ...TEX_OU, model })!.text;
+    expect(text).toContain("The model has Texas by 6.5.");
+    expect(text).not.toContain("only");
+  });
 });
 
 describe("bandView (AC-3)", () => {
