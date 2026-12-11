@@ -76,6 +76,8 @@ describe("The Number (AC-3): the other states", () => {
     expect(cell("edge").textContent).toContain("Needs a market line");
     expect(cell("cover").querySelector("[data-cover-pct]")).toBeNull();
     expect(cell("cover").textContent).toContain("—");
+    // No number to qualify, so no UNCALIBRATED badge over the dash.
+    expect(within(cell("cover")).queryByText("UNCALIBRATED")).toBeNull();
     expect(cell("win").textContent).toContain("CLEM");
     expect(panel.querySelector("[data-slot=gap]")).toBeNull();
     expect(panel.querySelector("[data-slot=picked]")?.textContent).toBe("Not a pick · no line to bet");
@@ -106,8 +108,20 @@ describe("StatusBand (AC-3)", () => {
 
   it("final: the score and who covered", () => {
     const { container } = render(<StatusBand band={bandView(UNLV_BSU)!} calibrated={false} />);
-    expect(container.querySelector("[data-slot=band-score]")?.textContent).toBe("Final · UNLV 24, BSU 31");
+    expect(container.querySelector("[data-slot=band-score]")?.textContent).toBe("UNLV 24 · BSU 31");
     expect(container.querySelector("[data-slot=band-result]")?.textContent).toBe("No pick · UNLV +10 covered");
     expect(screen.getByText("BSU won · model had BSU 74%")).toBeTruthy();
+  });
+
+  it("final with a graded pick (C3b): ✓ Covered, the final CLV and units", () => {
+    // The fixture's one final has no pick, so the graded case is drawn from it with a won pick.
+    const pick = { ...PUR_OSU.pick!, side: "away" as const, line: -10, result: "won" as const, units: 1, clv: 0.5 };
+    const { container } = render(<StatusBand band={bandView({ ...UNLV_BSU, pick })!} calibrated={false} />);
+    const band = container.querySelector("[data-slot=status-band]")!;
+    expect(band.getAttribute("data-kind")).toBe("final");
+    expect(band.querySelector("[data-slot=band-glyph]")?.textContent).toBe("✓");
+    expect(band.querySelector("[data-slot=band-result]")?.textContent).toBe("UNLV +10 · Covered");
+    expect(band.querySelector("[data-fact='Final CLV']")?.textContent).toBe("+0.5 pts");
+    expect(band.querySelector("[data-fact='Units']")?.textContent).toBe("+1.0u");
   });
 });

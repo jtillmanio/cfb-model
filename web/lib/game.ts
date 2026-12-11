@@ -6,15 +6,20 @@ import {
   formatClv,
   formatCoverPct,
   formatEdge,
-  formatFinal,
   formatKickoff,
   formatLineNumber,
   formatLiveClock,
   formatLiveScore,
+  formatMargin,
   formatModelLine,
+  formatPercent,
+  formatPoints,
+  formatPrice,
+  formatRecord,
   formatSpread,
   formatThreshold,
   formatUnits,
+  formatWinPct,
   formatWinRate,
   signed,
   zoneLabel,
@@ -66,12 +71,6 @@ function fromSide(spreadHome: number, side: Side): number {
   return side === "home" ? spreadHome : -spreadHome;
 }
 
-/** A point margin with no sign, whole or one decimal (`6.5`, `9`). */
-function points(value: number): string {
-  const magnitude = Math.round(Math.abs(value) * 10 + 1e-9) / 10;
-  return Number.isInteger(magnitude) ? String(magnitude) : magnitude.toFixed(1);
-}
-
 // ---------------------------------------------------------------------------------------------
 // Header
 
@@ -105,7 +104,7 @@ function headerTeam(team: GameTeam): HeaderTeam {
     school: team.school,
     abbreviation: abbr(team),
     rank: team.rank,
-    record: `${team.wins}-${team.losses}`,
+    record: formatRecord(team.wins, team.losses),
     fcs: team.division !== null && team.division !== "fbs",
     color: team.color,
     logoUrl: team.logo_url,
@@ -274,11 +273,11 @@ function isFcsGame(game: Game): boolean {
 }
 
 function modelSub(game: Game, predMargin: number): string {
-  const rounded = Math.round(Math.abs(predMargin) * 10 + 1e-9) / 10;
-  if (rounded === 0) return "Even";
+  const by = formatMargin(predMargin);
+  if (by === formatMargin(0)) return "Even";
   const side: Side = predMargin > 0 ? "home" : "away";
   const where = game.neutral_site ? "on a neutral field" : side === "home" ? "at home" : "on the road";
-  return `${game[side].school} by ${rounded.toFixed(1)} ${where}`;
+  return `${game[side].school} by ${by} ${where}`;
 }
 
 function winSub(game: Game, favourite: Side, favouritePct: number): string {
@@ -367,7 +366,7 @@ export function numberView(game: Game, zone: string = GAME_ZONE): NumberView {
   if (model !== null) {
     const price = pick?.price ?? STANDARD_PRICE;
     const be = breakEven(price);
-    const note = `Tick = ${formatWinRate(be)} break-even at ${price < 0 ? "−" : "+"}${Math.abs(price)}`;
+    const note = `Tick = ${formatWinRate(be)} break-even at ${formatPrice(price)}`;
     if (model.cover_prob === null || model.side === null || current === null) {
       cover = { bet: null, text: "—", fill: null, pick: false, breakeven: be * 100, note };
     } else {
@@ -390,10 +389,11 @@ export function numberView(game: Game, zone: string = GAME_ZONE): NumberView {
     const favPct = fav === "home" ? homePct : 100 - homePct;
     win = {
       favourite: names[fav],
-      favouritePct: `${favPct}%`,
+      // The two shares come from one rounding, so they always add to 100.
+      favouritePct: formatPercent(favPct / 100),
       favouriteShare: favPct,
       underdog: names[other(fav)],
-      underdogPct: `${100 - favPct}%`,
+      underdogPct: formatPercent((100 - favPct) / 100),
       favouriteSide: fav,
       sub: winSub(game, fav, favPct),
     };
@@ -432,9 +432,8 @@ export type GapView = {
 
 /** From the market favourite's side: `TEX by 6.5`, `OU by 2`, `Even`. */
 function byLabel(value: number, favourite: string, underdog: string, digits: "model" | "market"): string {
-  const magnitude = Math.round(Math.abs(value) * 10 + 1e-9) / 10;
-  if (magnitude === 0) return "Even";
-  const text = digits === "model" ? magnitude.toFixed(1) : points(magnitude);
+  if (formatMargin(value) === formatMargin(0)) return "Even";
+  const text = digits === "model" ? formatMargin(value) : formatPoints(value);
   return `${value > 0 ? favourite : underdog} by ${text}`;
 }
 
@@ -464,7 +463,7 @@ export function gapView(game: Game): GapView | null {
     edge: {
       from: at(Math.min(modelMargin, marketMargin)),
       to: at(Math.max(modelMargin, marketMargin)),
-      label: `${Math.abs(model.edge).toFixed(1)}-pt edge`,
+      label: `${formatMargin(model.edge)}-pt edge`,
     },
     ticks,
   };
@@ -479,12 +478,14 @@ export function explainer(game: Game): Explainer | null {
   const { model, rules } = game;
   if (model === null) return null;
   const current = game.market.current_spread_home;
-  const modelBy = Math.round(Math.abs(model.pred_margin) * 10 + 1e-9) / 10;
+  const modelBy = Math.abs(model.pred_margin);
+  const modelByText = formatMargin(model.pred_margin);
+  const modelEven = modelByText === formatMargin(0);
   const modelSide: Side = model.pred_margin > 0 ? "home" : "away";
-  const modelText = modelBy === 0 ? "The model has it even." : null;
+  const modelText = modelEven ? "The model has it even." : null;
 
   if (current === null || model.edge === null) {
-    const projects = modelBy === 0 ? "an even game" : `${game[modelSide].school} by ${modelBy.toFixed(1)}`;
+    const projects = modelEven ? "an even game" : `${game[modelSide].school} by ${modelByText}`;
     return {
       text: `No sportsbook has posted a line for this game yet, so there is nothing to disagree with. The model still projects ${projects}.`,
       backtest: null,
@@ -494,12 +495,12 @@ export function explainer(game: Game): Explainer | null {
   const fav = favouriteOf(current);
   const marketBy = Math.abs(current);
   const marketText =
-    marketBy === 0 ? "The market has it even." : `The market has ${game[fav].school} by ${points(marketBy)}.`;
+    marketBy === 0 ? "The market has it even." : `The market has ${game[fav].school} by ${formatPoints(marketBy)}.`;
   const same = modelSide === fav && modelBy > 0;
   const only = same && modelBy < marketBy ? "only " : "";
   const modelSentence =
-    modelText ?? `The model has ${game[modelSide].school} by ${only}${modelBy.toFixed(1)}.`;
-  const gap = Math.abs(model.edge).toFixed(1);
+    modelText ?? `The model has ${game[modelSide].school} by ${only}${modelByText}.`;
+  const gap = formatMargin(model.edge);
 
   let verdict: string;
   if (model.tier !== null && model.side !== null) {
@@ -542,7 +543,7 @@ export type BandView = {
   kind: "live" | "final";
   /** `LIVE · Q3 9:12`, `FINAL`. */
   tag: string;
-  /** `PUR 3 · OSU 24`, `Final · UNLV 24, BSU 31`. */
+  /** `PUR 3 · OSU 24`, `UNLV 24 · BSU 31`: away first, under the LIVE or FINAL tag. */
   score: string;
   result: {
     /** `…` live, `✓` / `✗` / `=` graded, null with no pick. */
@@ -583,7 +584,7 @@ export function bandView(game: Game): BandView | null {
       const standing = coverStanding(away, home, pick.side, pick.line);
       const title =
         standing.state === "covering"
-          ? `${bet} · Covering by ${points(standing.cushion)}`
+          ? `${bet} · Covering by ${formatPoints(standing.cushion)}`
           : standing.state === "push"
             ? `${bet} · On the number`
             : `${bet} · Not covering yet`;
@@ -644,18 +645,16 @@ export function bandView(game: Game): BandView | null {
     facts.push(...closeFact);
   }
   if (model !== null && winner !== null) {
-    const modelFav: Side = model.home_win_prob >= 0.5 ? "home" : "away";
-    const pct = Math.round((modelFav === "home" ? model.home_win_prob : 1 - model.home_win_prob) * 100);
     facts.push({
       label: "Straight up",
-      value: `${names[winner]} won · model had ${names[modelFav]} ${pct}%`,
+      value: `${names[winner]} won · model had ${formatWinPct(model.home_win_prob, names.home, names.away)}`,
       tone: "ink",
     });
   }
   return {
     kind: "final",
     tag: "FINAL",
-    score: formatFinal(names.away, away, names.home, home),
+    score: formatLiveScore(names.away, away, names.home, home),
     result,
     facts,
   };

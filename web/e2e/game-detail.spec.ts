@@ -93,7 +93,7 @@ test.describe("AC-3: live, final, no line and not a pick", () => {
     await openGame(page, "UNLV", "Boise State");
     const band = page.locator("[data-slot=status-band]");
     await expect(band).toHaveAttribute("data-kind", "final");
-    await expect(band.locator("[data-slot=band-score]")).toHaveText("Final · UNLV 24, BSU 31");
+    await expect(band.locator("[data-slot=band-score]")).toHaveText("UNLV 24 · BSU 31");
     // The fixture made no pick on this game: the band says who covered instead.
     await expect(band.locator("[data-slot=band-result]")).toHaveText("No pick · UNLV +10 covered");
     await expect(number(page).locator("[data-slot=number-sub]")).toContainText("Pregame · frozen at kickoff");

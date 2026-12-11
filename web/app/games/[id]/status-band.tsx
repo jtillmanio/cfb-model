@@ -47,6 +47,7 @@ export function StatusBand({ band, calibrated }: { band: BandView; calibrated: b
       <div className="flex min-w-0 items-start gap-2.5 lg:flex-1">
         {result.glyph !== null && (
           <span
+            data-slot="band-glyph"
             aria-hidden
             className={cn(
               "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-label font-bold",

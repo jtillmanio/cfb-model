@@ -267,7 +267,7 @@ export function TheNumber({
                     </>
                   )}
                 </span>
-                {!calibrated && <UncalibratedBadge />}
+                {!calibrated && cover.fill !== null && <UncalibratedBadge />}
               </span>
               <span data-slot="cover-value" className="text-section font-semibold lg:text-title">
                 {cover.fill === null ? (

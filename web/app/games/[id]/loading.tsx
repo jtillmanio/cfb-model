@@ -14,12 +14,15 @@ function Bar({ className }: { className: string }) {
   return <span aria-hidden className={`block ${BAR} ${className}`} />;
 }
 
-function NumberCell({ className = "" }: { className?: string }) {
+// Line for line with the-number.tsx's Cell: a caption label, the value (title size from lg), a caption
+// sub, and in the market cell the sparkline, which sets the row's height.
+function NumberCell({ className = "", spark = false }: { className?: string; spark?: boolean }) {
   return (
-    <div className={`flex flex-col gap-2 px-4 py-3.5 ${className}`}>
-      <Bar className="h-3 w-20" />
-      <Bar className="h-7 w-28" />
-      <Bar className="h-3 w-24" />
+    <div className={`flex flex-col gap-1 px-4 py-3.5 ${className}`}>
+      <Bar className="my-0.5 h-3 w-20" />
+      <Bar className="my-0.5 h-6 w-28 lg:my-1" />
+      <Bar className="my-0.5 h-3 w-24" />
+      {spark && <Bar className="mt-1.5 h-9 w-full max-w-50" />}
     </div>
   );
 }
@@ -55,13 +58,13 @@ export function GameLoading({ wake = false }: { wake?: boolean }) {
               <Bar className="h-3 w-44" />
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-[1.3fr_0.85fr_1.05fr_1fr_1fr]">
-              <NumberCell className="order-2 border-r border-b lg:order-1 lg:border-b-0" />
+              <NumberCell spark className="order-2 border-r border-b lg:order-1 lg:border-b-0" />
               <NumberCell className="order-3 border-b lg:order-2 lg:border-r lg:border-b-0" />
               <NumberCell className="order-1 col-span-2 border-b lg:order-3 lg:col-span-1 lg:border-r lg:border-b-0" />
               <NumberCell className="order-5 border-r lg:order-4" />
               <NumberCell className="order-6 lg:order-5" />
-              <div className="order-4 col-span-2 border-b px-4 py-4 lg:order-6 lg:col-span-5 lg:border-t lg:border-b-0">
-                <Bar className="h-12 w-full" />
+              <div className="order-4 col-span-2 border-b px-4 pt-3.5 pb-1 lg:order-6 lg:col-span-5 lg:border-t lg:border-b-0 lg:pb-4">
+                <Bar className="h-15.5 w-full" />
               </div>
             </div>
           </section>

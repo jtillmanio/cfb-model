@@ -208,7 +208,7 @@ describe("bandView (AC-3)", () => {
     expect(bandView(UNLV_BSU)).toEqual({
       kind: "final",
       tag: "FINAL",
-      score: "Final · UNLV 24, BSU 31",
+      score: "UNLV 24 · BSU 31",
       result: { glyph: null, tone: "muted", title: "No pick · UNLV +10 covered", sub: "Boise State won by 7." },
       facts: [
         { label: "Closing line", value: "BSU −10", tone: "ink" },

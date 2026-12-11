@@ -71,8 +71,9 @@ _Work noticed during this task and deliberately left out. Each bullet ends `→ 
 
 - The header's ATS records and the "Recent form vs the spread" card need each team's results against the line before the game, which `/games/{id}` doesn't serve; the header shows W-L only (approved at plan). The "Backtest check" sentence, first listed here too, was built from `shell.calibration_bin` (plan revision) → docs/tasks/TASK-094-game-detail-ats-and-recent-form.md (new, Draft), stub in docs/08-tasklist.md § M7 › M7.10
 - "Plain English / Show the math" and its formula lines → not tracked: TASK-092 AC-1 owns them (approved at plan)
+- The Market cell's sparkline has no day labels under it (the board draws Sun / Tue / Thu / Sat; ui-verifier nit) → docs/tasks/TASK-094-game-detail-ats-and-recent-form.md § Context
 - Recharts added and the Game Detail build choices (sizing, token colours, labelling, fixed Lighthouse ids guarded by e2e, W-L-only header) → docs/decisions.md § D-194
-- UNLV @ Boise State, the fixture's only final, has no pick, so the final band with a graded pick (✓/✗, CLV, units) is proven by `game.test.ts` and `the-number.test.tsx` but not by e2e against the seeded DB → not tracked: accepted as is; the fixture's final game is TASK-090's (D-192), and the board's C3b frame is matched in the component test
+- UNLV @ Boise State, the fixture's only final, has no pick, so AC-3's "its pick's result" can't show on the seeded DB: the page reads "Final · UNLV 24, BSU 31" and "No pick · UNLV +10 covered". The final band with a graded pick (✓ Covered, Final CLV, Units; board C3b) is proven by `game.test.ts` (`bandView`) and the `StatusBand` render test in `the-number.test.tsx`, both on the UNLV game with a won pick added → not tracked: accepted as is by the owner (2026-12-11), AC-3 met by the e2e no-pick final plus those tests
 
 ## Plan
 
@@ -93,6 +94,8 @@ _Approved 2026-12-11 by the owner, with both recommendations: the header shows W
 **Test strategy:** AC-1 → e2e journey 2 + `game.test.ts`; AC-2 → `line-movement.test.tsx`; AC-3 → `the-number.test.tsx` + e2e; AC-4 → `the-number.test.tsx`; AC-5 → e2e (unknown id, failed call) + loading at size by ui-verifier; AC-6 → e2e widths/targets, `tokens-only.test.ts`, `perf.test.ts`.
 
 **Risks:** Recharts adds client JS (recorded with the budget). The board's backtest-check sentence is left out (no data). "Kicks off in …" follows whatever clock This Week uses.
+
+**Revisions after approval:** (1) the backtest-check sentence is built after all, from `shell.calibration_bin`, when the cover % falls in the bin; (2) the header moved to `game-header.tsx`; (3) `web/lib/game-fixture.ts` holds the API's responses for the component tests; (4) `TierBadge` gained an `lg` size; (5) `tokens-only.test.ts` scans `web/app/games/` and `cover-percent.test.tsx` lists `the-number.tsx`; (6) `e2e/shell.spec.ts` gained the one-call and API-down tests for `/games/9`; (7) `format.ts` gained `formatMargin` and `formatPercent` so every number on the page goes through it (spec review R1). There is no "kicks off in …": the web side has no clock (D-192).
 
 ## Review log
 

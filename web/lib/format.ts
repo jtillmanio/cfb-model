@@ -96,6 +96,19 @@ export function formatCoverPct(prob: number, opts: { marketImplied?: boolean } =
   return `${opts.marketImplied ? "~" : ""}${Math.round(prob * 100)}%`;
 }
 
+/** A probability as a whole percent: `78%`. */
+export function formatPercent(prob: number): string {
+  return `${Math.round(prob * 100)}%`;
+}
+
+/**
+ * A projected margin or an edge with no sign or team, always one decimal like the model's line
+ * (`31.2`, `5.2`, `0.0`): `Ohio State by 31.2`, `a 5.2-point gap`.
+ */
+export function formatMargin(value: number): string {
+  return roundTo(value, 1).toFixed(1);
+}
+
 /** Model's favorite and its integer win percent: `TEX 54%`. */
 export function formatWinPct(homeWinProb: number, home: string, away: string): string {
   return homeWinProb >= 0.5
