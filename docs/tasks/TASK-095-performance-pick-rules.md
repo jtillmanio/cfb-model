@@ -23,7 +23,7 @@ The Performance screen's tier table shows each tier's edge threshold ("edge ≥ 
 - Screen: S-08 (`docs/05-ui-design-brief.md` › Screens › 6. Performance).
 - Design: `design/handoff/designs/Performance Desktop.dc.html` (the tier table's sub-label and BACKTEST column, e.g. "56.5% · 241").
 - Decisions: D-055 (no hard-coded pick rules), D-077 (pick buckets are display only), D-193.
-- *From TASK-089 (feat/089-performance-screen):* `/performance` returns no pick rules, so TASK-089 left the tier table without the board's "edge ≥ x" sub-label and BACKTEST column (approved at its plan, option A). The tier backtest record isn't in the summary either: it comes from combining `backtest.pick_buckets` whose ranges match the tier thresholds (A = 5.0–7.0 + 7.0+, B = 3.5–5.0, C = 2.5–3.5, from TASK-088's notes), so the thresholds must come from the response, not the screen. The tier rows live in `web/lib/performance.ts` (`breakdownTables`) and `web/app/performance/breakdowns.tsx`.
+- *From TASK-089 (PR #202):* `/performance` returns no pick rules, so TASK-089 left the tier table without the board's "edge ≥ x" sub-label and BACKTEST column (approved at its plan, option A). The tier backtest record isn't in the summary either: it comes from combining `backtest.pick_buckets` whose ranges match the tier thresholds (A = 5.0–7.0 + 7.0+, B = 3.5–5.0, C = 2.5–3.5, from TASK-088's notes), so the thresholds must come from the response, not the screen. The tier rows live in `web/lib/performance.ts` (`breakdownTables`) and `web/app/performance/breakdowns.tsx`.
 
 ## Acceptance criteria
 
