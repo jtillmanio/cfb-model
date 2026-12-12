@@ -71,6 +71,11 @@
       "requests": 29,
       "a11y": 100
     },
-    "performance": {}
+    "performance": {
+      "docBytes": 50000,
+      "jsBytes": 351000,
+      "requests": 22,
+      "a11y": 100
+    }
   }
 }
