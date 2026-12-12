@@ -1,7 +1,7 @@
 ---
 id: TASK-089
 title: Build the Performance screen
-status: Review
+status: Done
 depends_on: [TASK-088]
 size: M
 model: sonnet
