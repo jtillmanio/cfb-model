@@ -119,7 +119,7 @@ export function Calibration({
             <Line
               dataKey="y"
               type="linear"
-              stroke="var(--edge)"
+              stroke="var(--chart-1)"
               strokeWidth={1.75}
               strokeDasharray="5 3"
               dot={(p: { cx?: number; cy?: number; index?: number }) => <Marker key={p.index} {...p} hollow />}
@@ -133,7 +133,7 @@ export function Calibration({
           <ul aria-hidden className="flex flex-col gap-1.5 text-caption text-muted-foreground">
             <li className="flex items-center gap-2">
               <svg width="26" height="8" aria-hidden>
-                <line x1="0" y1="4" x2="26" y2="4" stroke="var(--edge)" strokeWidth="2" strokeDasharray="5 3" />
+                <line x1="0" y1="4" x2="26" y2="4" stroke="var(--chart-1)" strokeWidth="2" strokeDasharray="5 3" />
               </svg>
               Backtest hit rate
             </li>

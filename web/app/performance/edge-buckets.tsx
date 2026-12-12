@@ -71,7 +71,7 @@ export function EdgeBuckets({ view, size }: { view: EdgeBucketsView; size?: Size
           <defs>
             <pattern id="backtest-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="6" height="6" fill="var(--card)" />
-              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--edge)" strokeWidth="2.5" />
+              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--chart-1)" strokeWidth="2.5" />
             </pattern>
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -98,7 +98,7 @@ export function EdgeBuckets({ view, size }: { view: EdgeBucketsView; size?: Size
           <Bar
             dataKey="winPct"
             fill="url(#backtest-hatch)"
-            stroke="var(--edge)"
+            stroke="var(--chart-1)"
             strokeDasharray="3 2"
             strokeWidth={1.25}
             radius={[2, 2, 0, 0]}

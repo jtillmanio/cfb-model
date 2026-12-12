@@ -25,7 +25,7 @@ function Run({ run, breakEven }: { run: BacktestRunView; breakEven: string }) {
           {run.winPct}
         </span>
         <span className="text-caption text-muted-foreground">
-          break-even {breakEven} · <b className="font-semibold text-edge">{run.vsBreakEven}</b>
+          break-even {breakEven} · <b className="font-semibold text-pos">{run.vsBreakEven}</b>
         </span>
       </span>
       <span className="text-caption text-muted-foreground">{run.figures}</span>

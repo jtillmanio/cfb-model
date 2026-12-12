@@ -148,7 +148,7 @@ describe("Cumulative units (AC-3)", () => {
     // Markers are drawn in their own layer, so they are read from the whole chart.
     const markers = (kind: string) => [...c.querySelectorAll(`circle[data-marker=${kind}]`)];
     expect(markers("filled")).toHaveLength(6);
-    expect(markers("filled").every((d) => d.getAttribute("fill") === "var(--edge)")).toBe(true);
+    expect(markers("filled").every((d) => d.getAttribute("fill") === "var(--chart-1)")).toBe(true);
     expect(markers("hollow")).toHaveLength(6);
     expect(markers("hollow").every((d) => d.getAttribute("fill") === "var(--card)")).toBe(true);
   });
@@ -302,7 +302,7 @@ describe("Breakdown tables (AC-4)", () => {
     const c = draw();
     const a = c.querySelector("[data-breakdown=tier] [data-row=A] [data-bar]") as HTMLElement;
     expect(a.getAttribute("data-bar")).toBe("pos");
-    expect(a.className).toContain("bg-edge");
+    expect(a.className).toContain("bg-chart-1");
     const cTier = c.querySelector("[data-breakdown=tier] [data-row=C] [data-bar]") as HTMLElement;
     expect(cTier.className).toContain("bg-neg");
   });
@@ -360,6 +360,18 @@ describe("The page body (AC-5)", () => {
     expect(container.textContent).toContain("ATS win % · all-time");
     expect(container.textContent).toContain("Cumulative units · live all-time");
     expect(container.textContent).toContain("Breakdowns · live all-time");
+  });
+
+  it("says there is nothing to break down when there are no live picks and no backtest", () => {
+    const { container } = render(<PerformanceBody data={{ ...NO_LIVE, backtest: null }} view="detail" week={null} />);
+    expect(detail(container).querySelector("[data-slot=no-detail]")?.textContent).toContain("Nothing to break down yet");
+    // With a backtest or live picks there is something to draw, and no such note.
+    cleanup();
+    const withBacktest = render(<PerformanceBody data={NO_LIVE} view="detail" week={null} />).container;
+    expect(withBacktest.querySelector("[data-slot=no-detail]")).toBeNull();
+    cleanup();
+    const live = render(<PerformanceBody data={{ ...PERFORMANCE, backtest: null }} view="detail" week={null} />).container;
+    expect(live.querySelector("[data-slot=no-detail]")).toBeNull();
   });
 
   it("with no live picks draws the note, dash tiles and the backtest, but no breakdowns (C8a, C8c)", () => {

@@ -12,6 +12,9 @@ import { PerformanceFrame } from "./performance-frame";
 const BAR = "animate-pulse rounded-sm bg-muted motion-reduce:animate-none";
 const BLOCK = "rounded-lg border bg-card p-3.5";
 
+/** The loaded tables' heights at 1440: tier, week, conference, favorite/underdog. */
+const TABLE_HEIGHTS = ["h-54", "h-80", "h-76", "h-44"];
+
 export function PerformanceLoading({ wake = false }: { wake?: boolean }) {
   return (
     <AppShell active="performance" path="/performance" shell={null} state="loading" wake={wake}>
@@ -26,7 +29,7 @@ export function PerformanceLoading({ wake = false }: { wake?: boolean }) {
               <div
                 key={i}
                 data-slot="skeleton-tile"
-                className={cn(BLOCK, "flex h-28 flex-col gap-2", i === 0 && "col-span-2 h-32 md:col-span-4 wide:col-span-1")}
+                className={cn(BLOCK, "flex h-32 flex-col gap-2", i === 0 && "col-span-2 md:col-span-4 wide:col-span-1")}
               >
                 <span className={cn(BAR, "block h-3.5 w-24")} />
                 <span className={cn(BAR, "block h-6 w-28")} />
@@ -34,24 +37,24 @@ export function PerformanceLoading({ wake = false }: { wake?: boolean }) {
               </div>
             ))}
           </div>
-          <div data-slot="skeleton-backtest" className={cn(BLOCK, "h-72 border-dashed md:h-44")}>
+          <div data-slot="skeleton-backtest" className={cn(BLOCK, "h-105 border-dashed md:h-40")}>
             <span className={cn(BAR, "block h-4 w-72")} />
           </div>
-          <div data-slot="skeleton-units" className={cn(BLOCK, "h-120 md:h-100")}>
+          <div data-slot="skeleton-units" className={cn(BLOCK, "h-157 md:h-88")}>
             <span className={cn(BAR, "block h-4 w-60")} />
           </div>
           <div className="h-11 md:hidden" />
           <div className="hidden gap-4 wide:grid wide:grid-cols-2 md:grid">
-            <div data-slot="skeleton-chart" className={cn(BLOCK, "h-112")}>
+            <div data-slot="skeleton-chart" className={cn(BLOCK, "h-102")}>
               <span className={cn(BAR, "block h-4 w-52")} />
             </div>
-            <div data-slot="skeleton-chart" className={cn(BLOCK, "h-112")}>
+            <div data-slot="skeleton-chart" className={cn(BLOCK, "h-102")}>
               <span className={cn(BAR, "block h-4 w-40")} />
             </div>
           </div>
-          <div className="hidden gap-4 md:grid md:grid-cols-2">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} data-slot="skeleton-table" className={cn(BLOCK, "h-72")}>
+          <div className="hidden gap-4 md:grid wide:grid-cols-2 wide:items-start">
+            {TABLE_HEIGHTS.map((height, i) => (
+              <div key={i} data-slot="skeleton-table" className={cn(BLOCK, height)}>
                 <span className={cn(BAR, "block h-4 w-32")} />
               </div>
             ))}

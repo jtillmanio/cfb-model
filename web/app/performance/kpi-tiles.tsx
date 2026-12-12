@@ -58,7 +58,7 @@ function WinTile({ win }: { win: KpiView["winPct"] }) {
         {low !== null && high !== null ? (
           <span
             data-slot="range-band"
-            className="absolute top-1 h-1 rounded-full bg-edge/40"
+            className="absolute top-1 h-1 rounded-full bg-chart-1/40"
             style={{ left: `${low}%`, width: `${Math.max(0, high - low)}%` }}
           />
         ) : null}
@@ -70,7 +70,7 @@ function WinTile({ win }: { win: KpiView["winPct"] }) {
         {win.prob === null ? null : (
           <span
             data-slot="win-dot"
-            className="absolute top-0.5 size-2 -translate-x-1/2 rounded-full bg-edge"
+            className="absolute top-0.5 size-2 -translate-x-1/2 rounded-full bg-chart-1"
             style={{ left: `${onTrack(win.prob)}%` }}
           />
         )}

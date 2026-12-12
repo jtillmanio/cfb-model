@@ -106,6 +106,16 @@ function NoLivePicks() {
   );
 }
 
+/** The detail screen with nothing to draw: no live picks and no published backtest. */
+function NothingToBreakDown() {
+  return (
+    <p data-slot="no-detail" className="rounded-lg border border-dashed px-4 py-10 text-center text-body text-muted-foreground">
+      Nothing to break down yet. The edge buckets, calibration and breakdowns fill in once there are live picks or a
+      published backtest.
+    </p>
+  );
+}
+
 const DETAIL_LINK =
   "inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-input px-4 text-body font-medium hover:bg-accent md:hidden";
 
@@ -149,6 +159,7 @@ export function PerformanceBody({ data, view, week }: { data: Performance; view:
           </div>
         )}
         {!noLive && <BreakdownTables tables={tables} scope={label} />}
+        {noLive && !edge && !calibration && <NothingToBreakDown />}
       </div>
     </>
   );

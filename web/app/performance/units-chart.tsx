@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 // Cumulative units (F-09, D-071; Performance boards, Charts): the live line is solid with filled
 // markers, the backtest pace dashed with hollow ones and a label, so the two can't be read as one
-// number. Colours are design tokens (`var(--…)`), never literals (hard rule 7). On a phone the
+// number. Series are `--chart-1`, as the Charts board draws them; colours are design tokens (`var(--…)`), never literals (hard rule 7). On a phone the
 // weeks are buttons under the chart: tapping one moves the "Through Week N" card, as the mobile
 // board does. The chart is a picture of numbers the card, legend and caption also give in words,
 // so it is one `role="img"` with those as its label.
@@ -43,8 +43,8 @@ export function Marker({ cx, cy, hollow }: DotProps & { hollow: boolean }) {
       cx={cx}
       cy={cy}
       r={hollow ? 3.5 : 4}
-      fill={hollow ? "var(--card)" : "var(--edge)"}
-      stroke="var(--edge)"
+      fill={hollow ? "var(--card)" : "var(--chart-1)"}
+      stroke="var(--chart-1)"
       strokeWidth={1.5}
     />
   );
@@ -89,14 +89,14 @@ export function UnitsChart({ view, title, size }: { view: UnitsView; title: stri
         <span aria-hidden className="flex items-center gap-4 text-caption text-muted-foreground md:ml-auto">
           <span className="flex items-center gap-1.5">
             <svg width="22" height="8" aria-hidden>
-              <line x1="0" y1="4" x2="22" y2="4" stroke="var(--edge)" strokeWidth="2" />
+              <line x1="0" y1="4" x2="22" y2="4" stroke="var(--chart-1)" strokeWidth="2" />
             </svg>
             Live
           </span>
           {hasPace && (
             <span className="flex items-center gap-1.5">
               <svg width="22" height="8" aria-hidden>
-                <line x1="0" y1="4" x2="22" y2="4" stroke="var(--edge)" strokeWidth="2" strokeDasharray="5 3" />
+                <line x1="0" y1="4" x2="22" y2="4" stroke="var(--chart-1)" strokeWidth="2" strokeDasharray="5 3" />
               </svg>
               Backtest pace
             </span>
@@ -132,7 +132,7 @@ export function UnitsChart({ view, title, size }: { view: UnitsView; title: stri
               <Line
                 dataKey="pace"
                 type="linear"
-                stroke="var(--edge)"
+                stroke="var(--chart-1)"
                 strokeWidth={1.75}
                 strokeDasharray="6 4"
                 dot={(p: DotProps) => <Marker key={p.index} {...p} hollow />}
@@ -144,7 +144,7 @@ export function UnitsChart({ view, title, size }: { view: UnitsView; title: stri
             <Line
               dataKey="live"
               type="linear"
-              stroke="var(--edge)"
+              stroke="var(--chart-1)"
               strokeWidth={2}
               dot={(p: DotProps) => <Marker key={p.index} {...p} hollow={false} />}
               activeDot={false}
@@ -181,7 +181,7 @@ export function UnitsChart({ view, title, size }: { view: UnitsView; title: stri
               <span className="text-label text-muted-foreground">{selected.card.detail}</span>
             </span>
             <span className="flex flex-col items-end">
-              <span data-slot="card-live" className="text-body font-semibold text-edge">
+              <span data-slot="card-live" className="text-body font-semibold text-pos">
                 {selected.card.live}
               </span>
               {selected.card.pace && <span className="text-label text-muted-foreground">{selected.card.pace}</span>}

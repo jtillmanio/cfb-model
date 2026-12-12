@@ -26,12 +26,12 @@ function VsBreakEven({ row }: { row: BreakdownRow }) {
         {share > 0 && (
           <span
             data-bar={tone}
-            className={cn("absolute inset-y-0.5 rounded-xs", tone === "neg" ? "right-1/2 bg-neg" : "left-1/2 bg-edge")}
+            className={cn("absolute inset-y-0.5 rounded-xs", tone === "neg" ? "right-1/2 bg-neg" : "left-1/2 bg-chart-1")}
             style={{ width: `${(share * 50).toFixed(1)}%` }}
           />
         )}
       </span>
-      <span className={cn("w-10 text-right text-label", tone === "neg" ? "text-neg" : tone === "pos" ? "text-edge" : "text-muted-foreground")}>
+      <span className={cn("w-10 text-right text-label", tone === "neg" ? "text-neg" : tone === "pos" ? "text-pos" : "text-muted-foreground")}>
         {text}
       </span>
     </span>
@@ -151,7 +151,7 @@ export function BreakdownTables({ tables, scope }: { tables: Breakdowns; scope: 
         </h2>
         <span className="text-caption text-pretty text-muted-foreground">{tables.caption}</span>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 md:items-start">
+      <div className="grid gap-4 wide:grid-cols-2 wide:items-start">
         <Table table={tables.tiers} picks={false} />
         <Table table={tables.weeks} picks />
         <Table table={tables.conferences} picks />
