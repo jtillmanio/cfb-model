@@ -1,14 +1,14 @@
 ---
 id: TASK-089
 title: Build the Performance screen
-status: Ready
+status: In progress
 depends_on: [TASK-088]
 size: M
 model: sonnet
 autonomy: unattended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: ca6a735
 ---
 
 # TASK-089 — Build the Performance screen
@@ -74,9 +74,37 @@ Performance shows whether the model is working: the live season's record, win % 
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- The tier table's "edge ≥ x" sub-labels and BACKTEST column need the version's pick rules, which `/performance` doesn't return (D-055): a new Draft task, "Return pick rules from /performance", adds `rules` to the response and puts both back (approved at plan)
+
 ## Plan
 
 _Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+
+Approved 2026-12-12 (owner: "approve", tier thresholds option A).
+
+**Steps**
+
+1. `web/lib/performance.ts`: pure derivations from `PerformanceOut`, all through `format.ts`: KPI tile text (record, win % with the 52.4% break-even tick and "95% range <low>–<high>%", units, ROI, "Avg CLV <n> pts · vs the closing line", picks); the cumulative-units series (a Start point at 0, then live `cumulative_units` by week; backtest pace = `cumulative_graded` × 1.1 × `backtest.validation.roi_pct` / 100); edge-bucket bars; calibration rows with gaps; breakdown rows (conferences grouped into SEC / Big Ten / Big 12 / ACC / G5 & Ind; sides in the response's order); the scope and detail hrefs.
+2. `getPerformance(week, scope)` in `web/lib/api.ts`; the week params are parsed as Picks does (`parseWeekParams`), `?scope=all` sets the scope.
+3. `web/app/performance/page.tsx` on Game Detail's pattern: one call, the shell drawn around the content (D-157), the wake note (D-097), "API unreachable" inside the shell on failure (C8b/C8d, D-096); `loading.tsx` draws the skeleton from `Loading States.dc.html`; `error.tsx` is shell-less.
+4. Server components `kpi-tiles.tsx`, `backtest-frame.tsx` (not drawn when `backtest` is null) and `breakdowns.tsx` (a table at `md` and up, cards below). The no-live-picks state (C8a/C8c) shows "—" tiles and keeps the backtest.
+5. Recharts client components: `units-chart.tsx` (live solid with filled markers, backtest dashed with hollow markers and a label, D-071; on a phone, tapping a week changes the "Through Week N" card), `edge-buckets.tsx` (y-axis from 50%, a 52.4% break-even line, hatched bars), `calibration.tsx` (a dotted Perfect diagonal, gaps in `--neg`, and the gap table).
+6. Mobile (D-087): the summary shows the KPIs, the backtest and the units chart, then a link to `?view=detail`. Below `md` that view shows only the detail sections stacked, under a header with a back link. On desktop everything is always shown. Drawn on the server, no client state.
+7. `scripts/perf/routes.mjs` gets a `performance` route; `budget.json` and `docs/02-architecture.md` › Performance checks come from this PR's fixture run (as TASK-091); `web/e2e/performance.spec.ts` checks the KPI tiles and the BACKTEST frame at 390 and 1440.
+
+**Tier thresholds (option A):** `/performance` returns no pick rules and D-055 forbids hard-coding them, so the tier table leaves out the board's "edge ≥ x" sub-label and its BACKTEST column. A new Draft task returns the rules and puts both back.
+
+**Files:** `web/app/performance/{page,loading,error,kpi-tiles,backtest-frame,units-chart,edge-buckets,calibration,breakdowns}.tsx`, `web/app/performance/performance.test.tsx`, `web/lib/performance.ts`, `web/lib/performance.test.ts`, `web/lib/api.ts`, `web/e2e/performance.spec.ts`, `scripts/perf/routes.mjs`, `scripts/perf/budget.json`, `docs/02-architecture.md`. 17 files; the component tests are merged into one file (the stub listed `*.test.tsx`).
+
+**Revision 1 (during Phase 2, same scope, 4 more files):** `web/lib/performance-fixture.ts` (the seeded response for the unit and component tests, as `game-fixture.ts` and `picks-fixture.ts` do for theirs), `web/app/performance/performance-frame.tsx` (the shared page frame, the scope row and the page body, so `loading.tsx` and `page.tsx` share one frame), `formatCount` in `web/lib/format.ts` with its case in `format.test.ts` (`1,184 picks` must go through the formatting module and it had no count formatter), and `toneOf` exported from `web/lib/picks.ts` (no behaviour change). `web/components/tokens-only.test.ts` also scans `web/app/performance/`, as it does `web/app/games/`. The units chart draws full weeks only (the board's "Graded weeks only"), so the in-progress week 6 shows as a note, not a point.
+
+**Test strategy**
+
+- AC-1, AC-3, AC-4: `web/lib/performance.test.ts`: tile text; series and pace; bucket bars; calibration rows (the 65%+ row reads 59.6% and −5.4); each breakdown's rows sum to the season record.
+- AC-2, AC-5: `web/app/performance/performance.test.tsx`: different backtest numbers leave every live tile unchanged; a null backtest draws no frame; the no-live-picks state; the detail view and the scope links.
+- AC-6: `web/components/tokens-only.test.ts`, `web/lib/perf.test.ts` and `web/e2e/performance.spec.ts`; the 44 px and no-horizontal-scroll checks by the ui-verifier at 390, 768 and 1440.
+
+**Risks:** the board's hand-written insight lines ("The 7.0+ dip is real…", "shrinks 40% toward the market", "made its money on underdogs") aren't in the data: only notes worked out from the data are drawn (small sample, Wilson range, the G5 & Ind grouping). The budget is unproven until the CI fixture run (Phase 7).
 
 ## Review log
 

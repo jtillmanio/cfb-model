@@ -27,6 +27,9 @@ export const ROUTES = [
   // either stops landing on its game (owner's choice at TASK-091's plan gate).
   { id: "game-detail", path: "/games/9", signedIn: true },
   { id: "game-detail-large", path: "/games/71", signedIn: true },
+  // Performance (TASK-089): the season's live record and the backtest on the seeded fixture, three
+  // Recharts charts and the tables, drawn in one response.
+  { id: "performance", path: "/performance", signedIn: true },
 ];
 
 // The screen-to-screen taps the fixture run times (TASK-014, 02 › Performance checks (Lighthouse) ›

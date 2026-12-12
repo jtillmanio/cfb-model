@@ -87,4 +87,16 @@ describe("tokens only (AC-4)", () => {
     );
     expect(violations).toEqual([]);
   });
+
+  // Performance (TASK-089 AC-6): its tiles, tables and three Recharts charts, whose colours are props.
+  it("no file under web/app/performance/ has one", () => {
+    const dir = fileURLToPath(new URL("../app/performance/", import.meta.url));
+    const files = sourceFiles(dir);
+    expect(files.some((f) => f.endsWith("units-chart.tsx"))).toBe(true);
+    expect(files.some((f) => f.endsWith("calibration.tsx"))).toBe(true);
+    const violations = files.flatMap((file) =>
+      findViolations(readFileSync(file, "utf8")).map((name) => `${relative(dir, file)}: ${name}`),
+    );
+    expect(violations).toEqual([]);
+  });
 });

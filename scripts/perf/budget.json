@@ -70,6 +70,7 @@
       "jsBytes": 360000,
       "requests": 29,
       "a11y": 100
-    }
+    },
+    "performance": {}
   }
 }
