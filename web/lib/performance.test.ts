@@ -48,6 +48,14 @@ describe("kpiView (AC-1)", () => {
     expect(kpi.picks.text).toBe("65");
   });
 
+  it("prints counts of a thousand or more with a separator", () => {
+    const big: Performance = { ...PERFORMANCE, record: { ...record, picks: 1234, wins: 700, losses: 534, pending: 1000 } };
+    const k = kpiView(big);
+    expect(k.picks.text).toBe("1,234");
+    expect(k.picks.note).toContain("1,234 graded · 1 push · 1,000 pending");
+    expect(k.note).toContain("With 1,234 graded picks");
+  });
+
   it("splits the picks into graded, pushes, to play and the tiers", () => {
     expect(kpi.picks.note).toBe("56 graded · 1 push · 8 pending · A 12 · B 25 · C 28");
   });

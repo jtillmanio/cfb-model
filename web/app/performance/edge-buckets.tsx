@@ -2,6 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, XAxis, YAxis } from "recharts";
 
+import { formatPoints } from "@/lib/format";
 import type { EdgeBucketsView } from "@/lib/performance";
 
 import { BacktestTag } from "./backtest-frame";
@@ -29,7 +30,7 @@ function PercentTick({ x, y, payload }: TickProps) {
   if (typeof x !== "number" || typeof y !== "number" || payload?.value === undefined) return null;
   return (
     <text x={x} y={y} dy={4} textAnchor="end" data-y-tick={payload.value} className="fill-muted-foreground text-caption">
-      {payload.value}%
+      {formatPoints(Number(payload.value))}%
     </text>
   );
 }
@@ -87,7 +88,7 @@ export function EdgeBuckets({ view, size }: { view: EdgeBucketsView; size?: Size
             domain={view.domain}
             ticks={view.ticks}
             allowDataOverflow
-            tickFormatter={(v: number) => `${v}%`}
+            tickFormatter={(v: number) => `${formatPoints(v)}%`}
             tick={(p: TickProps) => <PercentTick {...p} />}
             tickLine={false}
             axisLine={false}

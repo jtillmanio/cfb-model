@@ -123,7 +123,7 @@ function scopeLabel(data: Performance): string {
 function rangeNote(wins: number, losses: number, winPct: number, low: number, high: number, breakEven: number): string {
   const where =
     low > breakEven ? "sits above break-even" : high < breakEven ? "sits below break-even" : "includes break-even";
-  return `With ${wins + losses} graded picks the 95% range on ${formatWinRate(winPct / 100)} runs from ${formatWinRate(low / 100)} to ${formatWinRate(high / 100)}, and it ${where}.`;
+  return `With ${formatCount(wins + losses)} graded picks the 95% range on ${formatWinRate(winPct / 100)} runs from ${formatWinRate(low / 100)} to ${formatWinRate(high / 100)}, and it ${where}.`;
 }
 
 export function kpiView(data: Performance): KpiView {
@@ -136,14 +136,14 @@ export function kpiView(data: Performance): KpiView {
   const hasRange = record !== null && record.win_pct_low !== null && record.win_pct_high !== null;
   const tierCounts = data.tiers
     .filter((t): t is Row & { key: Tier } => t.key === "A" || t.key === "B" || t.key === "C")
-    .map((t) => `${t.key} ${t.picks}`);
+    .map((t) => `${t.key} ${formatCount(t.picks)}`);
   const split =
     record === null
       ? "No live picks yet"
       : [
-          `${graded} graded`,
-          ...(record.pushes > 0 ? [`${record.pushes} ${record.pushes === 1 ? "push" : "pushes"}`] : []),
-          ...(record.pending > 0 ? [`${record.pending} pending`] : []),
+          `${formatCount(graded)} graded`,
+          ...(record.pushes > 0 ? [`${formatCount(record.pushes)} ${record.pushes === 1 ? "push" : "pushes"}`] : []),
+          ...(record.pending > 0 ? [`${formatCount(record.pending)} pending`] : []),
           ...tierCounts,
         ].join(" · ");
 
@@ -178,7 +178,7 @@ export function kpiView(data: Performance): KpiView {
     },
     picks: {
       label: `Picks · ${scope}`,
-      text: String(record?.picks ?? 0),
+      text: formatCount(record?.picks ?? 0),
       note: split,
     },
     note:

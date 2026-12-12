@@ -1,4 +1,5 @@
 import { TierBadge } from "@/components/tier-badge";
+import { formatCount } from "@/lib/format";
 import type { BreakdownRow, BreakdownTable, Breakdowns } from "@/lib/performance";
 import type { Tone } from "@/lib/slate";
 import { cn } from "@/lib/utils";
@@ -94,7 +95,7 @@ function Table({ table, picks }: { table: BreakdownTable; picks: boolean }) {
                   <th scope="row" className="py-2.5 text-left font-normal">
                     <Label row={row} />
                   </th>
-                  {picks && <td className="py-2.5 text-right text-muted-foreground">{row.picks}</td>}
+                  {picks && <td className="py-2.5 text-right text-muted-foreground">{formatCount(row.picks)}</td>}
                   <td data-cell="record" className="py-2.5 text-right font-medium">
                     {row.record}
                   </td>
@@ -128,7 +129,7 @@ function Table({ table, picks }: { table: BreakdownTable; picks: boolean }) {
                   <span>
                     <b className="font-semibold text-foreground">{row.winPct}</b> win
                   </span>
-                  {picks && <span>{row.picks} picks</span>}
+                  {picks && <span>{formatCount(row.picks)} picks</span>}
                 </span>
                 <VsBreakEven row={row} />
               </li>

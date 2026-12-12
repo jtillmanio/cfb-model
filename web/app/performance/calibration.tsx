@@ -2,6 +2,7 @@
 
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 
+import { formatPoints } from "@/lib/format";
 import type { CalibrationView } from "@/lib/performance";
 import type { Tone } from "@/lib/slate";
 import { cn } from "@/lib/utils";
@@ -72,7 +73,7 @@ export function Calibration({
               dataKey="x"
               domain={view.domain}
               ticks={view.ticks}
-              tickFormatter={(v: number) => `${v}`}
+              tickFormatter={(v: number) => formatPoints(v)}
               tick={TICK}
               tickLine={false}
               axisLine={{ stroke: "var(--border)" }}
@@ -82,7 +83,7 @@ export function Calibration({
               dataKey="y"
               domain={view.domain}
               ticks={view.ticks}
-              tickFormatter={(v: number) => `${v}%`}
+              tickFormatter={(v: number) => `${formatPoints(v)}%`}
               tick={TICK}
               tickLine={false}
               axisLine={false}
