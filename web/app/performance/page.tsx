@@ -2,29 +2,17 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { ApiUnreachable } from "@/components/shell/api-unreachable";
-import { AppShell } from "@/components/shell/app-shell";
 import { getPerformance } from "@/lib/api";
 import { raceWakeNote } from "@/lib/login";
-import {
-  parseScope,
-  parseView,
-  type Performance,
-  type PerformanceView,
-  performanceHref,
-  type Scope,
-} from "@/lib/performance";
-import { parseWeekParams, type SlateWeek } from "@/lib/slate";
+import { parseScope, parseView } from "@/lib/performance";
+import { parseWeekParams } from "@/lib/slate";
 
 import { PerformanceLoading } from "./loading";
-import { PerformanceBody, PerformanceFrame } from "./performance-frame";
+import { type Asked, PerformanceScreen, type Result } from "./performance-frame";
 
 export const metadata: Metadata = { title: "Performance · CFB Model" };
 
 const REQUEST = "GET /api/py/performance";
-
-type Result = { ok: true; data: Performance } | { ok: false };
-type Asked = { week: SlateWeek | null; scope: Scope; view: PerformanceView };
 
 // Performance (S-08, TASK-089). Like Picks, the page's one API call carries the shell's data too
 // (D-156), so the shell is drawn here, around the content (D-157); a failed call is caught here and
@@ -65,24 +53,4 @@ export default async function PerformanceRoute({
 
 async function PerformanceWhenAwake({ call, asked }: { call: Promise<Result>; asked: Asked }) {
   return <PerformanceScreen result={await call} asked={asked} />;
-}
-
-function PerformanceScreen({ result, asked }: { result: Result; asked: Asked }) {
-  const path = performanceHref(asked);
-  if (!result.ok) {
-    return (
-      <AppShell active="performance" path={path} shell={null} state="error">
-        <PerformanceFrame>
-          <ApiUnreachable request={REQUEST} />
-        </PerformanceFrame>
-      </AppShell>
-    );
-  }
-  return (
-    <AppShell active="performance" path={path} shell={result.data.shell} state="ready">
-      <PerformanceFrame>
-        <PerformanceBody data={result.data} view={asked.view} week={asked.week} />
-      </PerformanceFrame>
-    </AppShell>
-  );
 }

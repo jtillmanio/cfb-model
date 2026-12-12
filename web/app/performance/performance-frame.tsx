@@ -2,6 +2,9 @@ import { ArrowLeft, ChevronRight, LineChart as TrendIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { ApiUnreachable } from "@/components/shell/api-unreachable";
+import { AppShell } from "@/components/shell/app-shell";
+
 import {
   backtestView,
   breakdownTables,
@@ -148,5 +151,29 @@ export function PerformanceBody({ data, view, week }: { data: Performance; view:
         {!noLive && <BreakdownTables tables={tables} scope={label} />}
       </div>
     </>
+  );
+}
+
+export type Result = { ok: true; data: Performance } | { ok: false };
+export type Asked = { week: SlateWeek | null; scope: Scope; view: PerformanceView };
+
+/** The page's two outcomes inside the shell: the loaded body, or "API unreachable" (C8b, C8d, D-096). */
+export function PerformanceScreen({ result, asked }: { result: Result; asked: Asked }) {
+  const path = performanceHref(asked);
+  if (!result.ok) {
+    return (
+      <AppShell active="performance" path={path} shell={null} state="error">
+        <PerformanceFrame>
+          <ApiUnreachable request="GET /api/py/performance" />
+        </PerformanceFrame>
+      </AppShell>
+    );
+  }
+  return (
+    <AppShell active="performance" path={path} shell={result.data.shell} state="ready">
+      <PerformanceFrame>
+        <PerformanceBody data={result.data} view={asked.view} week={asked.week} />
+      </PerformanceFrame>
+    </AppShell>
   );
 }

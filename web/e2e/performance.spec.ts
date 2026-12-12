@@ -51,10 +51,13 @@ test("AC-1: the KPI tiles read the response's record, win % against break-even, 
   await expect(page.locator("[data-slot=kpi-win]")).toContainText("Break-even 52.4%");
   await expect(stat(page, "range")).toHaveText(/^95% range \d\d\.\d–\d\d\.\d%$/);
   await expect(stat(page, "units")).toHaveText("+5.6u");
-  await expect(stat(page, "roi")).toHaveText(/^[+−]\d+\.\d%$/);
-  await expect(stat(page, "clv")).toHaveText(/^[+−]\d\.\d pts$/);
+  // 5.6u on 56 graded picks at 1.1u each; the shell's average CLV for the same picks is +0.78.
+  await expect(stat(page, "roi")).toHaveText("+9.1%");
+  await expect(stat(page, "clv")).toHaveText("+0.8 pts");
   await expect(page.locator("[data-slot=clv]")).toContainText("vs the closing line");
-  await expect(stat(page, "picks")).toHaveText(/^\d+$/);
+  // The 56 graded and the 9 of week 6 (one final, eight still to play).
+  await expect(stat(page, "picks")).toHaveText("65");
+  await expect(page.locator("[data-slot=picks]")).toContainText("56 graded · 1 push · 8 pending");
   await expect(page.locator("[data-slot=status-line]")).toContainText("Through Week 5 · Week 6 in progress");
 });
 
@@ -133,6 +136,15 @@ test("AC-6: no sideways scroll and 44px tap targets, on the summary and the deta
   await noSideScroll(page);
   await tapTargets(page);
   await openPerformance(page, "/performance?view=detail", DETAIL);
+  await noSideScroll(page);
+  await tapTargets(page);
+});
+
+test("AC-6: at 768 there is no sideways scroll and the targets are 44px", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "sets its own viewport");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openPerformance(page);
+  await expect(page.locator("[data-slot=edge-buckets]")).toBeVisible();
   await noSideScroll(page);
   await tapTargets(page);
 });

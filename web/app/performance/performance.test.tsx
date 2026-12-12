@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   backtestView,
@@ -19,7 +19,8 @@ import { Calibration } from "./calibration";
 import { EdgeBuckets } from "./edge-buckets";
 import { KpiTiles } from "./kpi-tiles";
 import { PerformanceLoading } from "./loading";
-import { PerformanceBody } from "./performance-frame";
+import PerformanceError from "./error";
+import { PerformanceBody, PerformanceScreen } from "./performance-frame";
 import { UnitsChart } from "./units-chart";
 
 // Performance (TASK-089): the tiles, the BACKTEST frame, the three charts, the tables and the
@@ -27,6 +28,12 @@ import { UnitsChart } from "./units-chart";
 // fixed size here (jsdom has no layout); lib/performance.test.ts holds the numbers.
 
 const SIZE = { width: 480, height: 256 };
+
+// The failed-call card refreshes through the router; the shell's week picker pushes through it.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/performance",
+}));
 
 beforeAll(() => {
   // jsdom has no ResizeObserver; Recharts asks for one even at a fixed size.
@@ -365,6 +372,48 @@ describe("The page body (AC-5)", () => {
   });
 });
 
+describe("A failed call (AC-5, C8b, C8d)", () => {
+  const asked = { week: null, scope: "season" as const, view: "summary" as const };
+
+  it("draws the unreachable card (C8b, C8d) inside the shell, with the page's title and no numbers", () => {
+    const { container, getByRole } = render(<PerformanceScreen result={{ ok: false }} asked={asked} />);
+    expect(getByRole("heading", { level: 1, name: "Performance" })).toBeTruthy();
+    expect(container.textContent).toContain("Couldn't reach the server");
+    // The shell's nav is there around it, Performance marked current.
+    expect(container.querySelector('a[href="/performance"][aria-current="page"]')).not.toBeNull();
+    expect(container.querySelector("[data-slot=kpi-tiles]")).toBeNull();
+    expect(container.querySelector("[data-slot=backtest-frame]")).toBeNull();
+  });
+
+  it("draws the loaded page inside the same shell for a good response", () => {
+    const { container } = render(<PerformanceScreen result={{ ok: true, data: PERFORMANCE }} asked={asked} />);
+    expect(container.textContent).not.toContain("Couldn't reach the server");
+    expect(container.querySelector("[data-slot=kpi-tiles]")).not.toBeNull();
+  });
+
+  it("has an error boundary that draws the same card, retrying through its own callback", () => {
+    const retry = vi.fn();
+    const { container, getByRole } = render(<PerformanceError error={new Error("boom")} retry={retry} />);
+    expect(getByRole("heading", { level: 1, name: "Performance" })).toBeTruthy();
+    expect(container.textContent).toContain("Couldn't reach the server");
+    fireEvent.click(getByRole("button", { name: /Retry/ }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Not drawn (F-36)", () => {
+  for (const view of ["summary", "detail"] as const) {
+    it(`the version compare and menu are absent on the ${view} screen`, () => {
+      const { container, queryByRole, queryByText } = render(<PerformanceBody data={PERFORMANCE} view={view} week={null} />);
+      expect(queryByRole("button", { name: /compare/i })).toBeNull();
+      expect(queryByRole("link", { name: /compare/i })).toBeNull();
+      expect(queryByRole("combobox")).toBeNull();
+      expect(container.querySelector("[aria-haspopup]")).toBeNull();
+      expect(queryByText(/production/i)).toBeNull();
+    });
+  }
+});
+
 describe("Loading (AC-5)", () => {
   it("draws the five tiles, the backtest and the charts as bars, and the wake note when asked", () => {
     const { container, queryByText, rerender } = render(<PerformanceLoading />);
@@ -374,5 +423,25 @@ describe("Loading (AC-5)", () => {
     expect(queryByText(/Waking up the database/)).toBeNull();
     rerender(<PerformanceLoading wake />);
     expect(queryByText(/Waking up the database/)).not.toBeNull();
+  });
+
+  it("draws a bar for every block the loaded page draws, one for one", () => {
+    const loading = render(<PerformanceLoading />).container;
+    const SLOTS = ["skeleton-tile", "skeleton-backtest", "skeleton-units", "skeleton-chart", "skeleton-table", "skeleton-scope"];
+    // Counted now: cleanup() detaches the skeleton before the loaded page is drawn.
+    const counted = Object.fromEntries(SLOTS.map((s) => [s, loading.querySelectorAll(`[data-slot=${s}]`).length]));
+    const bars = (slot: string) => counted[slot];
+    cleanup();
+    const loaded = render(<PerformanceBody data={PERFORMANCE} view="summary" week={null} />).container;
+    const blocks = (slot: string) => loaded.querySelectorAll(`[data-slot=${slot}]`).length;
+    // Five tiles: the win tile and the four beside it.
+    expect(bars("skeleton-tile")).toBe(
+      ["kpi-win", "units", "roi", "clv", "picks"].reduce((n, s) => n + blocks(s), 0),
+    );
+    expect(bars("skeleton-backtest")).toBe(blocks("backtest-frame"));
+    expect(bars("skeleton-units")).toBe(blocks("units-chart"));
+    expect(bars("skeleton-chart")).toBe(blocks("edge-buckets") + blocks("calibration"));
+    expect(bars("skeleton-table")).toBe(blocks("breakdown"));
+    expect(bars("skeleton-scope")).toBe(1);
   });
 });
