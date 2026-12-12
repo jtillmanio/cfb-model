@@ -420,6 +420,14 @@ describe("breakdownTables (AC-4)", () => {
     expect(breakdownTables(power).conferences.note).toBe("Every row is under 20 picks.");
   });
 
+  it("prints the conference note's pick bound with a thousands separator", () => {
+    const big: Performance = {
+      ...PERFORMANCE,
+      conferences: [{ ...PERFORMANCE.conferences[0], wins: 600, losses: 580, pushes: 20, picks: 1200, pending: 0 }],
+    };
+    expect(breakdownTables(big).conferences.note).toBe("Every row is under 1,205 picks.");
+  });
+
   it("lists favorite and underdog in the response's order, with the pick'em and no-line rows when present", () => {
     expect(tables.sides.rows.map((r) => r.label)).toEqual(["Favorite", "Underdog"]);
     const more: Performance = {

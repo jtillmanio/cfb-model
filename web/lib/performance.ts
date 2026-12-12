@@ -581,13 +581,13 @@ export function breakdownTables(data: Performance): Breakdowns {
   const under = Math.floor(maxConf / 5) * 5 + 5;
   const confNote = [
     conf.others.length > 0 ? `${OTHER} groups ${conf.others.join(", ")}.` : null,
-    conf.rows.length > 0 ? `Every row is under ${under} picks.` : null,
+    conf.rows.length > 0 ? `Every row is under ${formatCount(under)} picks.` : null,
   ]
     .filter((s) => s !== null)
     .join(" ");
 
   return {
-    caption: `Bar = win % vs break-even ${formatWinRate(even / 100)}, ±${BAR_SPAN} pts. ${small} of ${all.length} splits have under ${SMALL_SPLIT} picks: read them as noise until the season fills in.`,
+    caption: `Bar = win % vs break-even ${formatWinRate(even / 100)}, ±${formatCount(BAR_SPAN)} pts. ${formatCount(small)} of ${formatCount(all.length)} splits have under ${formatCount(SMALL_SPLIT)} picks: read them as noise until the season fills in.`,
     tiers: { title: "By tier", head: "Tier", rows: tiers, note: null },
     weeks: { title: "By week of season", head: "Week", rows: weeks, note: null },
     conferences: { title: "By conference", head: "Conference", rows: conf.rows, note: confNote === "" ? null : confNote },
