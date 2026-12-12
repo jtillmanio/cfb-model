@@ -1,7 +1,7 @@
 ---
 id: TASK-089
 title: Build the Performance screen
-status: In progress
+status: Review
 depends_on: [TASK-088]
 size: M
 model: sonnet
@@ -41,11 +41,11 @@ Performance shows whether the model is working: the live season's record, win % 
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, the KPI tiles show the response's record, win % with a break-even tick at 52.4% and "95% range <low>–<high>%", units, ROI, "Avg CLV <n> pts · vs the closing line" and the number of picks, all through `format.ts`.
-- [ ] AC-2: A dashed "BACKTEST" frame shows "Validation 2016–2023 · 54.1% · 1,184 picks" and "Holdout 2024–2025 · 53.2% · 263 picks" from the response's `backtest`. A component test with different backtest numbers leaves every live tile unchanged, and with `backtest` null the frame isn't drawn.
-- [ ] AC-3: The units chart draws cumulative live units by week as a solid line with filled markers, and the backtest reference dashed with hollow markers and a label (D-071). The edge-bucket bar chart's y-axis starts at 50% with a 52.4% break-even line. The calibration chart plots each bin's predicted against actual with a dotted "Perfect" diagonal and overconfidence gaps in `--neg`, with a table listing each bin and its gap (the 65%+ row reads 59.6% and −5.4 on the fixture).
-- [ ] AC-4: The breakdown tables (tier, week, conference, favorite/underdog) show W-L-P, win % and units per row as the response gives them, and each table's rows add up to the season record (a component test).
-- [ ] AC-5: On a phone the summary shows the KPIs and the units chart, and "Edge buckets, calibration & breakdowns ›" opens the desktop sections stacked in one column with tables as cards (B9a, D-087). The Season / All-time switch changes the scope (B9b–d). A response with no live picks draws C8a/C8c with the backtest still shown. `loading.tsx` draws the skeleton at the loaded size, and a failed call draws C8b/C8d inside the shell. The version compare and menu aren't drawn (F-36).
+- [x] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, the KPI tiles show the response's record, win % with a break-even tick at 52.4% and "95% range <low>–<high>%", units, ROI, "Avg CLV <n> pts · vs the closing line" and the number of picks, all through `format.ts`.
+- [x] AC-2: A dashed "BACKTEST" frame shows "Validation 2016–2023 · 54.1% · 1,184 picks" and "Holdout 2024–2025 · 53.2% · 263 picks" from the response's `backtest`. A component test with different backtest numbers leaves every live tile unchanged, and with `backtest` null the frame isn't drawn.
+- [x] AC-3: The units chart draws cumulative live units by week as a solid line with filled markers, and the backtest reference dashed with hollow markers and a label (D-071). The edge-bucket bar chart's y-axis starts at 50% with a 52.4% break-even line. The calibration chart plots each bin's predicted against actual with a dotted "Perfect" diagonal and overconfidence gaps in `--neg`, with a table listing each bin and its gap (the 65%+ row reads 59.6% and −5.4 on the fixture).
+- [x] AC-4: The breakdown tables (tier, week, conference, favorite/underdog) show W-L-P, win % and units per row as the response gives them, and each table's rows add up to the season record (a component test).
+- [x] AC-5: On a phone the summary shows the KPIs and the units chart, and "Edge buckets, calibration & breakdowns ›" opens the desktop sections stacked in one column with tables as cards (B9a, D-087). The Season / All-time switch changes the scope (B9b–d). A response with no live picks draws C8a/C8c with the backtest still shown. `loading.tsx` draws the skeleton at the loaded size, and a failed call draws C8b/C8d inside the shell. The version compare and menu aren't drawn (F-36).
 - [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `scripts/perf/routes.mjs` has a `performance` route and `budget.json` its budget from this PR's fixture run. `web/e2e/performance.spec.ts` checks the KPI tiles and the BACKTEST frame at 390 and 1440.
 
 ## Out of scope
@@ -74,7 +74,11 @@ Performance shows whether the model is working: the live season's record, win % 
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- The tier table's "edge ≥ x" sub-labels and BACKTEST column need the version's pick rules, which `/performance` doesn't return (D-055): a new Draft task, "Return pick rules from /performance", adds `rules` to the response and puts both back (approved at plan)
+- The tier table's "edge ≥ x" sub-labels and BACKTEST column need the version's pick rules, which `/performance` doesn't return (D-055): a new Draft task adds `rules` to the response and puts both back (approved at plan) → docs/tasks/TASK-095-performance-pick-rules.md (new, Draft)
+- The response's live `buckets` aren't drawn: the board's edge chart is the backtest's `pick_buckets` (D-077), so the live buckets have no slot yet → not tracked: no screen needs them until a live edge chart is designed
+- The skeleton's block heights were set from measured loaded heights, and a unit test can only check one-for-one block parity → not tracked: the e2e skeleton-parity check on the other screens covers height; revisit if the layout changes
+- `scripts/perf/budget.json` and `docs/02-architecture.md` › Performance checks hold a placeholder for `performance` until a fixture run → not tracked: filled in this PR at the Phase 7 Lighthouse gate (AC-6)
+- One This Week phone test ("a loaded phone card is as tall as its skeleton card") failed once in the first full run and passed in every later one → not tracked: one-off flake in code this task doesn't touch
 
 ## Plan
 
@@ -110,13 +114,15 @@ Approved 2026-12-12 (owner: "approve", tier thresholds option A).
 
 _Filled by /implement-task. One line per round._
 
+Verify R1 FAIL(2: `api-types.test.ts` scan, one flaky This Week phone test) → R2 PASS → R3 PASS (after the spec R2 fix) | Audit R1 CHANGES (failed call, skeleton parity, F-36 absent, 768 px, exact e2e values) → R2 PASS | Spec R1 CHANGES (AC-1 counts through format.ts) → R2 CHANGES (two caption/note counts missed; fixed in d3e31ab, checked by a new failing-first test and a full verify, not re-reviewed: round limit) | UI R1 dev DB empty state PASS (populated criteria NOT RUN there; checked by `performance.spec.ts` on the seeded DB and screenshots at 390, 768, 1440)
+
 ## Blocked
 
 _Only if status is Blocked: what failed, what was tried, best hypothesis, decision needed._
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 3
+- Review rounds: 2
+- First-pass AC FAILs: 1 (AC-1: counts not through format.ts)
+- Plan revisions after approval: 1
