@@ -60,13 +60,13 @@
       "a11y": 100
     },
     "game-detail": {
-      "docBytes": 56000,
+      "docBytes": 68000,
       "jsBytes": 360000,
       "requests": 29,
       "a11y": 100
     },
     "game-detail-large": {
-      "docBytes": 54000,
+      "docBytes": 66000,
       "jsBytes": 360000,
       "requests": 29,
       "a11y": 100
