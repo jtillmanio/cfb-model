@@ -114,6 +114,23 @@ test("TASK-092 AC-2, AC-3, AC-4: the curve, the outcome split, the unit bars and
   await expect(curve.locator("[data-slot=distribution-caption]")).toHaveText("Oklahoma covers in 65% of outcomes.");
   await expect(curve.locator("[data-slot=split-part]")).toHaveText(["46%", "19%", "35%"]);
 
+  // The axis labels stay inside the card and never touch each other, even at 390 px (Review R2).
+  const axis = curve.locator("[data-slot=distribution-chart] svg text", { hasText: /^(Even|\w+ by \d+)$/ });
+  await expect(axis.first()).toBeVisible();
+  const boxes = await axis.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    }),
+  );
+  const card = (await curve.boundingBox())!;
+  expect(boxes.length).toBeGreaterThanOrEqual(3);
+  for (const [i, box] of boxes.entries()) {
+    expect(box.left).toBeGreaterThanOrEqual(card.x);
+    expect(box.right).toBeLessThanOrEqual(card.x + card.width);
+    if (i > 0) expect(box.left).toBeGreaterThan(boxes[i - 1].right);
+  }
+
   const units = page.locator("[data-slot=unit-matchup]");
   await units.scrollIntoViewIfNeeded();
   await expect(units.getByRole("img", { name: "TEX offense 97th" })).toBeVisible();
