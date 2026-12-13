@@ -39,7 +39,7 @@ Game Detail answers "why does the model like this?": a waterfall of what moved t
 - [x] AC-3: Unit matchup shows one row per input, each team's offense against the other's defense as percentile bars with ordinal labels (e.g. "TEX offense 96th"), from the response.
 - [x] AC-4: The manual adjustment control is drawn disabled with "Coming later": not focusable as an action, `aria-disabled`, and it changes nothing.
 - [x] AC-5: A game with a prediction draws the three panels from it, live (Purdue @ Ohio State) and final (UNLV @ Boise State) included. A prediction with no stored drivers shows the Prediction drivers card with "This prediction has no driver breakdown." (the seeded DB stores drivers for Texas vs Oklahoma only). Furman @ Clemson draws a curve with no market line or cover split. A game with no prediction shows none of the three (component tests). (Reworded with the owner's approval in session after the Review R1 spec gap; the original named drivers for the three games.)
-- [ ] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `web/e2e/game-detail.spec.ts` checks AC-1's landing value at 390 and 1440. Both Game Detail Lighthouse routes are within budget, or the raised budget's reason is in `docs/02-architecture.md` › Performance checks.
+- [x] AC-6: At 390, 768 and 1440 px there's no horizontal scroll and every tap target in `main` is at least 44 px. Tokens only (`tokens-only.test.ts` passes, chart colours included). `web/e2e/game-detail.spec.ts` checks AC-1's landing value at 390 and 1440. Both Game Detail Lighthouse routes are within budget, or the raised budget's reason is in `docs/02-architecture.md` › Performance checks.
 
 ## Out of scope
 
@@ -111,7 +111,7 @@ Approved by the owner in session (attended), with both open questions answered b
 
 ## Review log
 
-Verify R1 PASS | Audit R1 PASS | Spec R1 CHANGES (AC-5 SPEC GAP, owner reworded AC-5) → R2 APPROVE | UI R1 CHANGES (axis end labels clipped; split labels overlapped at 390) → R2 CHANGES (the fix made the axis labels overprint at 390) → fixed (axis thinned to four ticks, e2e overlap check added; not re-run by ui-verifier because the round limit was reached, the new e2e check fails on the old code and passes now) | Verify R2 FAIL (1: `tokens-only.test.ts` matched the array index in the new axis tick; destructured) → R3 on the close-out head
+Verify R1 PASS | Audit R1 PASS | Spec R1 CHANGES (AC-5 SPEC GAP, owner reworded AC-5) → R2 APPROVE | UI R1 CHANGES (axis end labels clipped; split labels overlapped at 390) → R2 CHANGES (the fix made the axis labels overprint at 390) → fixed (axis thinned to four ticks, e2e overlap check added; not re-run by ui-verifier because the round limit was reached, the new e2e check fails on the old code and passes now) | CI R1 FAIL (Lighthouse document bytes 91 and 213 over budget; budgets raised with the reason in docs/02) → R2 PASS | Verify R2 FAIL (1: `tokens-only.test.ts` matched the array index in the new axis tick; destructured) → R3 PASS
 
 ## Blocked
 
@@ -119,7 +119,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds: 3 (R1 PASS; R2 FAIL on the tokens scan; R3 on the close-out head, see the review log)
+- Verify rounds: 3, plus 1 CI fix round (R1 PASS; R2 FAIL on the tokens scan; R3 PASS)
 - Review rounds: 2 (spec 2, ui 2)
 - First-pass AC FAILs: 0 (AC-5 was a spec gap, not a failure; the UI findings were layout defects)
 - Plan revisions after approval: 2 (`loading.tsx` added; the empty-drivers card with AC-5 reworded)
