@@ -143,6 +143,11 @@ export function formatRecord(wins: number, losses: number, pushes = 0): string {
   return pushes ? `${wins}-${losses}-${pushes}` : `${wins}-${losses}`;
 }
 
+/** A count with thousands separators: `1,184`. */
+export function formatCount(value: number): string {
+  return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 /** Contest points: whole, or one decimal for a half (`12`, `2.5`). */
 export function formatPoints(value: number): string {
   return wholeOrOneDecimal(roundTo(value, 1));

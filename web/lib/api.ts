@@ -17,6 +17,7 @@ import type {
   StandingIn,
 } from "./contest";
 import type { Game } from "./game";
+import type { Performance } from "./performance";
 import type { Picks } from "./picks";
 import { previewUserId } from "./preview";
 import type { Slate, SlateWeek } from "./slate";
@@ -118,6 +119,21 @@ export function getPicks(week?: SlateWeek | null): Promise<Picks> {
     week: String(week.week),
   });
   return signedGet<Picks>(`api/py/picks?${query}`);
+}
+
+// Performance (S-08, TASK-089): the shown version's live record and breakdowns, and its backtest
+// kept apart, with the shell block, in one call (TASK-088). The week params are /slate's (none is
+// the shell's current week); `scope=all` is All-time.
+export function getPerformance(week: SlateWeek | null, scope: "season" | "all"): Promise<Performance> {
+  const query = new URLSearchParams();
+  if (week) {
+    query.set("season", String(week.season));
+    query.set("season_type", week.season_type);
+    query.set("week", String(week.week));
+  }
+  if (scope === "all") query.set("scope", "all");
+  const text = query.toString();
+  return signedGet<Performance>(text === "" ? "api/py/performance" : `api/py/performance?${text}`);
 }
 
 // Game Detail (S-03, TASK-091): one game's Number, line history and the rest of the page, with

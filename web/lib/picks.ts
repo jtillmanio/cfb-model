@@ -118,7 +118,7 @@ export type PickRow = {
 
 const ZONE = SLATE_ZONE;
 
-function toneOf(value: number): Tone {
+export function toneOf(value: number): Tone {
   const tenths = Math.round(value * 10);
   return tenths > 0 ? "pos" : tenths < 0 ? "neg" : "muted";
 }
