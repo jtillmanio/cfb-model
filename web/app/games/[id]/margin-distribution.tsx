@@ -59,18 +59,18 @@ function LineLabel({
   );
 }
 
-type TickProps = { x?: number; y?: number; index?: number; payload?: { value: number } };
+type TickProps = { x?: number; y?: number; payload?: { value: number } };
 
-/** An axis label that stays inside the chart: the first sits right of its tick, the last left of it. */
+/** An axis label that stays inside the chart: one on the left edge sits right of its tick, one on the right edge left of it. */
 function EdgeTick({
   x = 0,
   y = 0,
-  index = 0,
   payload,
-  count,
+  domain,
   labels,
-}: TickProps & { count: number; labels: DistributionView["ticks"] }) {
-  const anchor = index === 0 ? "start" : index === count - 1 ? "end" : "middle";
+}: TickProps & { domain: DistributionView["domain"]; labels: DistributionView["ticks"] }) {
+  const value = payload?.value;
+  const anchor = value === domain[0] ? "start" : value === domain[1] ? "end" : "middle";
   return (
     <text x={x} y={y} dy={12} textAnchor={anchor} {...TICK}>
       {labels.find((t) => t.value === payload?.value)?.label ?? ""}
@@ -92,7 +92,7 @@ function Curve({ view, size }: { view: DistributionView; size?: Size }) {
         tickFormatter={(v: number) => view.ticks.find((t) => t.value === v)?.label ?? ""}
         interval={0}
         allowDataOverflow
-        tick={<EdgeTick count={view.ticks.length} labels={view.ticks} />}
+        tick={<EdgeTick domain={view.domain} labels={view.ticks} />}
         tickLine={false}
         axisLine={{ stroke: "var(--input)" }}
       />

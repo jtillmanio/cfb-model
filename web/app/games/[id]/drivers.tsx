@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { signed } from "@/lib/format";
 import type { DriverRow, DriversView, Side } from "@/lib/game";
 import { cn } from "@/lib/utils";
 
@@ -181,7 +182,7 @@ export function Drivers({ view }: { view: DriversView }) {
               className="absolute top-5.5 -translate-x-1/2 text-caption text-muted-foreground tabular-nums"
               style={{ left: percent(t, half) }}
             >
-              {t === 0 ? "0" : t > 0 ? `+${t}` : `−${Math.abs(t)}`}
+              {signed(t, 0)}
             </span>
           ))}
         </div>

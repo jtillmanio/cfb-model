@@ -100,7 +100,7 @@ describe("Projected margin (AC-2)", () => {
     const labels = distributionView(TEX_OU)!.ticks.map((t) => t.label);
     const ticks = [...card.querySelectorAll("svg text")].filter((t) => labels.includes(t.textContent ?? ""));
     expect(ticks.map((t) => t.textContent)).toEqual(labels);
-    expect(ticks.map((t) => t.getAttribute("text-anchor"))).toEqual(["start", "middle", "middle", "middle", "end"]);
+    expect(ticks.map((t) => t.getAttribute("text-anchor"))).toEqual(["start", "middle", "end"]);
   });
 
   it("a game with no line draws the curve but no market line, cover or split", () => {

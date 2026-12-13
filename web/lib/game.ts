@@ -1055,7 +1055,9 @@ export function distributionView(game: Game): DistributionView | null {
   let hi = Math.ceil((centre + 2.5 * sd) / 10) * 10;
   lo = Math.min(lo, 0, spread === null ? 0 : -10);
   hi = Math.max(hi, 0, spread === null ? 0 : Math.ceil(spread / 10) * 10);
-  const step = hi - lo > 50 ? 20 : 10;
+  // Few, wide ticks: four labels at most, so "TEX by 40" and its neighbour never touch on a phone.
+  const span = hi - lo;
+  const step = span <= 30 ? 10 : span <= 60 ? 20 : span <= 120 ? 40 : 80;
   const ticks: { value: number; label: string }[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
     ticks.push({ value: v, label: v === 0 ? "Even" : `${v > 0 ? names[positive] : names[negative]} by ${Math.abs(v)}` });

@@ -402,7 +402,8 @@ describe("distributionView (AC-2)", () => {
 
   it("an axis out to about 2.5σ either side, ticked in twenties here", () => {
     expect(view.domain).toEqual([-40, 40]);
-    expect(view.ticks.map((t) => t.label)).toEqual(["OU by 40", "OU by 20", "Even", "TEX by 20", "TEX by 40"]);
+    // At most four labels, so they stay apart on a 390 px card (Review R2).
+    expect(view.ticks.map((t) => t.label)).toEqual(["OU by 40", "Even", "TEX by 40"]);
   });
 
   it("an away-side favourite flips nothing: Ohio State is positive, covers by 28+", () => {
