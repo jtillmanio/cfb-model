@@ -70,7 +70,8 @@ function EdgeTick({
   labels,
 }: TickProps & { domain: DistributionView["domain"]; labels: DistributionView["ticks"] }) {
   const value = payload?.value;
-  const anchor = value === domain[0] ? "start" : value === domain[1] ? "end" : "middle";
+  const [first, last] = domain;
+  const anchor = value === first ? "start" : value === last ? "end" : "middle";
   return (
     <text x={x} y={y} dy={12} textAnchor={anchor} {...TICK}>
       {labels.find((t) => t.value === payload?.value)?.label ?? ""}
