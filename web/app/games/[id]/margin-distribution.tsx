@@ -21,6 +21,8 @@ import { Explain } from "./math-mode";
 
 const HEIGHT = 236;
 const MARGIN = { top: 30, right: 14, bottom: 4, left: 14 };
+/** A part under this share of the bar is too narrow for its own number; the label row carries it. */
+const TINY = 8;
 const TICK = { className: "text-caption", fill: "var(--muted-foreground)" };
 
 type Size = { width: number; height: number };
@@ -57,6 +59,25 @@ function LineLabel({
   );
 }
 
+type TickProps = { x?: number; y?: number; index?: number; payload?: { value: number } };
+
+/** An axis label that stays inside the chart: the first sits right of its tick, the last left of it. */
+function EdgeTick({
+  x = 0,
+  y = 0,
+  index = 0,
+  payload,
+  count,
+  labels,
+}: TickProps & { count: number; labels: DistributionView["ticks"] }) {
+  const anchor = index === 0 ? "start" : index === count - 1 ? "end" : "middle";
+  return (
+    <text x={x} y={y} dy={12} textAnchor={anchor} {...TICK}>
+      {labels.find((t) => t.value === payload?.value)?.label ?? ""}
+    </text>
+  );
+}
+
 function Curve({ view, size }: { view: DistributionView; size?: Size }) {
   const { model, market, cover } = view;
   // The two labels face away from each other so they never overlap, whichever side is further out.
@@ -71,7 +92,7 @@ function Curve({ view, size }: { view: DistributionView; size?: Size }) {
         tickFormatter={(v: number) => view.ticks.find((t) => t.value === v)?.label ?? ""}
         interval={0}
         allowDataOverflow
-        tick={TICK}
+        tick={<EdgeTick count={view.ticks.length} labels={view.ticks} />}
         tickLine={false}
         axisLine={{ stroke: "var(--input)" }}
       />
@@ -137,14 +158,19 @@ function Split({ split, pick }: { split: NonNullable<DistributionView["split"]>;
             )}
             style={{ width: `${part.pct}%` }}
           >
-            {formatPercent(part.pct / 100)}
+            {part.pct >= TINY ? formatPercent(part.pct / 100) : null}
           </div>
         ))}
       </div>
-      <div data-slot="split-labels" className="flex text-caption text-muted-foreground" aria-hidden>
+      <div
+        data-slot="split-labels"
+        className="flex flex-wrap gap-x-4 text-caption text-muted-foreground"
+        aria-hidden
+      >
         {split.parts.map((part) => (
-          <span key={part.key} className="truncate" style={{ width: `${part.pct}%` }} title={part.label}>
+          <span key={part.key}>
             {part.label}
+            {part.pct < TINY ? ` ${formatPercent(part.pct / 100)}` : ""}
           </span>
         ))}
       </div>

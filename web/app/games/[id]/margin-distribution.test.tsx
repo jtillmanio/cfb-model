@@ -78,6 +78,31 @@ describe("Projected margin (AC-2)", () => {
     expect(parts.map((p) => p.getAttribute("data-covering"))).toEqual(["true", "true", "false"]);
   });
 
+  it("a part too narrow for its number leaves it to the label row", () => {
+    const base = distributionView(TEX_OU)!;
+    const split = {
+      parts: [
+        { ...base.split!.parts[0], pct: 1 },
+        { ...base.split!.parts[1], pct: 64 },
+        { ...base.split!.parts[2], pct: 35 },
+      ],
+    };
+    const { container } = render(<MarginDistribution view={{ ...base, split }} size={SIZE} />);
+    const parts = [...container.querySelectorAll("[data-slot=split-part]")];
+    expect(parts.map((p) => p.textContent)).toEqual(["", "64%", "35%"]);
+    expect(container.querySelector("[data-slot=split-labels]")?.textContent).toBe(
+      "Oklahoma wins 1%TEX by 1–6TEX by 7+",
+    );
+  });
+
+  it("the axis's end labels hang inward so the chart's edge never clips them", () => {
+    const { card } = draw(TEX_OU);
+    const labels = distributionView(TEX_OU)!.ticks.map((t) => t.label);
+    const ticks = [...card.querySelectorAll("svg text")].filter((t) => labels.includes(t.textContent ?? ""));
+    expect(ticks.map((t) => t.textContent)).toEqual(labels);
+    expect(ticks.map((t) => t.getAttribute("text-anchor"))).toEqual(["start", "middle", "middle", "middle", "end"]);
+  });
+
   it("a game with no line draws the curve but no market line, cover or split", () => {
     const { card } = draw(FUR_CLEM);
     expect(card.querySelectorAll(".recharts-reference-line")).toHaveLength(1);
