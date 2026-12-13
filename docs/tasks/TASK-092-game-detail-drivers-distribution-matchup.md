@@ -1,14 +1,14 @@
 ---
 id: TASK-092
 title: Build Game Detail: drivers, margin distribution and unit matchup
-status: Ready
+status: In progress
 depends_on: [TASK-091]
 size: M
 model: sonnet
 autonomy: unattended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: ab1fdd8
 ---
 
 # TASK-092 — Build Game Detail: drivers, margin distribution and unit matchup
@@ -66,9 +66,41 @@ Game Detail answers "why does the model like this?": a waterfall of what moved t
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- The panels' state rules (live and final games show the pregame prediction's panels; a game with no line draws the curve only; a game with no prediction shows none) are a candidate decision → docs/decisions.md § D-### (approved at plan)
+- The S-03 inventory row's open item (the boards draw only the header and The Number for these states) needs a note of the same rules → docs/05-ui-design-brief.md § Screen inventory (approved at plan)
+- Header weather line, star, ATS record and "Recent form vs the spread" are out of scope here → not tracked: already tracked in TASK-094 (ATS and recent form); weather and the star are listed out of scope in this task
+
 ## Plan
 
 _Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+
+Approved by the owner in session (attended), with both open questions answered by approval of the recommendations: include the Waterfall | Bars switch; the waterfall's positive side is the model's favourite and the curve's is the market's favourite (the model's when there is no line).
+
+**Steps** (test first for each):
+1. `web/lib/game.ts`: `driversView`, `distributionView`, `unitsView`, `panelsShown`, and the Plain / Math texts, every number through `format.ts`.
+   - Waterfall: positive = the model's favourite (home on an even model line); each row is the response's points flipped to that side, with a running total from the unrounded sum; the landing row is `formatMargin(model.pred_margin)`. Labels name the resolved schools ("Oklahoma pass offense vs Texas pass defense"); only one-word unit names (Pass, Rush) go in the label, else "Texas offense vs Oklahoma defense · success rate".
+   - Curve: positive = the market favourite (the model's with no line); market line at |spread|; shaded area = the `model.side` cover region with the push bucket left out; x-domain centre ±2.5σ rounded to 10s. Caption n = `formatCoverPct(model.cover_prob)` (The Number's own value).
+   - Outcome bar: largest-remainder rounding so the parts add to 100; a fourth push part only when ≥ 0.5%.
+   - Unit rows: one per response unit, ordinals through `formatOrdinal`; a null side reads "Not rated".
+2. `math-mode.tsx`: client context and the Plain English / Show the math toggle in the header; only the explanation text switches.
+3. `drivers.tsx`: CSS-positioned neutral `--chart-5` bars, Waterfall | Bars switch.
+4. `margin-distribution.tsx`: Recharts AreaChart (D-006), model and market reference lines, σ in the subtitle, the outcome bar.
+5. `unit-matchup.tsx`: percentile bars in two columns ("When TEX has the ball" / "When OU has the ball").
+6. `manual-adjustment.tsx`: disabled fields and button, `aria-disabled`, "Coming later", nothing focusable.
+7. `panels.tsx`: the grid (drivers, curve, Line movement, unit matchup, adjustment); no panels without a prediction; no unit panel with empty `units`. `page.tsx` calls it.
+8. `game-fixture.ts` filled from the real seeded API for the six games; extend `e2e/game-detail.spec.ts`.
+
+**Files (17):** `web/lib/game.ts`, `web/lib/game.test.ts`, `web/lib/game-fixture.ts`; in `web/app/games/[id]/`: `math-mode.tsx`, `drivers.tsx`, `margin-distribution.tsx`, `unit-matchup.tsx`, `manual-adjustment.tsx`, `panels.tsx`, `page.tsx`, `game-header.tsx` (toggle slot) and tests `drivers.test.tsx`, `margin-distribution.test.tsx`, `unit-matchup.test.tsx`, `panels.test.tsx` (AC-4, AC-5); `web/e2e/game-detail.spec.ts`; `scripts/perf/budget.json` and `docs/02-architecture.md` › Performance checks only if a budget must rise. Not in "Files likely touched": `panels.tsx`, `math-mode.tsx`, `game-header.tsx`, `panels.test.tsx`.
+
+**Test strategy:**
+- AC-1: `game.test.ts` (order, running totals, landing = `formatMargin`, labels); `drivers.test.tsx` (bar count, `bg-chart-5`, the toggle swaps text but not the bars); e2e landing value at 390 and 1440.
+- AC-2: `margin-distribution.test.tsx` (σ, market line, shaded side, caption n = The Number's, parts sum to 100).
+- AC-3: `unit-matchup.test.tsx`.
+- AC-4: `panels.test.tsx` (disabled, `aria-disabled`, not tabbable).
+- AC-5: `panels.test.tsx` for Purdue @ Ohio State, UNLV @ Boise State, Furman @ Clemson and a no-prediction game.
+- AC-6: the e2e no-scroll and 44px checks at 390, 768 and 1440; `tokens-only.test.ts`; Lighthouse in CI.
+
+**Risks:** the Game Detail jsBytes budget (360000) may not hold with a second chart; `tokens-only.test.ts` scans only `web/components/`, so `app/games/` files are checked by hand.
 
 ## Review log
 

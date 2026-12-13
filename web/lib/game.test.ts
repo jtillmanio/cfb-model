@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   bandView,
+  distributionView,
+  driversView,
   explainer,
   type Game,
   gameTitle,
@@ -9,7 +11,9 @@ import {
   headerView,
   lineChart,
   numberView,
+  panelsShown,
   parseGameId,
+  unitsView,
 } from "./game";
 import { FUR_CLEM, MICH_NW, NCST_MSU, PUR_OSU, TEX_OU, UNLV_BSU } from "./game-fixture";
 
@@ -292,3 +296,186 @@ describe("lineChart (AC-2)", () => {
     expect(lineChart(FUR_CLEM)).toEqual({ kind: "none", caption: "No line yet: books often skip FCS games" });
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// TASK-092: the three panels under The Number
+
+/** The seeded DB stores drivers for Texas vs Oklahoma only; the others borrow its rows (the view
+ *  reads each row's `offense`/`defense` side, never its team ids). */
+const withDrivers = (game: Game): Game => ({ ...game, drivers: TEX_OU.drivers });
+
+describe("driversView (AC-1): Texas vs Oklahoma", () => {
+  const view = driversView(TEX_OU)!;
+
+  it("draws from the model's favourite (Texas) and lands on the response's margin", () => {
+    expect(view.reference).toBe("away");
+    expect(view.total).toMatchObject({ value: 1.3, text: "+1.3", team: "TEX", line: "= model line TEX −1.3" });
+    expect(view.subtitle).toBe("Why the model has Texas by 1.3");
+  });
+
+  it("one row per driver in the response's order, with points from Texas's side and a running total", () => {
+    expect(view.rows.map((r) => [r.label, r.points, r.running, r.team])).toEqual([
+      ["Home field (neutral site)", "0.0", "= 0.0", null],
+      ["Oklahoma pass offense vs Texas pass defense", "−1.6", "= −1.6", "OU"],
+      ["Texas pass offense vs Oklahoma pass defense", "+3.8", "= +2.2", "TEX"],
+      ["Oklahoma rush offense vs Texas rush defense", "−2.4", "= −0.2", "OU"],
+      ["Texas rush offense vs Oklahoma rush defense", "+0.9", "= +0.7", "TEX"],
+      ["Oklahoma offense vs Texas defense · success rate", "+0.4", "= +1.1", "TEX"],
+      ["Texas offense vs Oklahoma defense · success rate", "+0.2", "= +1.3", "TEX"],
+    ]);
+  });
+
+  it("each bar starts where the last one ended; the last one ends on the margin", () => {
+    expect(view.rows.map((r) => [r.before, r.after])).toEqual([
+      [0, 0],
+      [0, -1.6],
+      [-1.6, 2.2],
+      [2.2, -0.2],
+      [-0.2, 0.7],
+      [0.7, 1.1],
+      [1.1, 1.3],
+    ]);
+    expect(view.rows.at(-1)!.after).toBeCloseTo(view.total.value, 9);
+  });
+
+  it("the axis holds every bar and every running total, in even steps", () => {
+    expect(view.domain).toBe(4);
+    expect(view.ticks).toEqual([-4, -2, 0, 2, 4]);
+  });
+
+  it("Plain English names the biggest push each way; Show the math lists every term", () => {
+    expect(view.plain).toContain("Read top to bottom");
+    expect(view.plain).toContain("Texas pass offense vs Oklahoma pass defense (+3.8)");
+    expect(view.plain).toContain("Oklahoma rush offense vs Texas rush defense (−2.4)");
+    expect(view.plain).toContain("TEX −6.5");
+    expect(view.math).toContain("0.0 + 1.6 − 3.8 + 2.4 − 0.9 − 0.4 − 0.2 = −1.3");
+  });
+
+  it("an away team's pick is drawn from the favourite's side when the model likes the home team", () => {
+    const home = driversView({ ...withDrivers(PUR_OSU) })!;
+    expect(home.reference).toBe("home");
+    expect(home.total.team).toBe("OSU");
+    expect(home.total.value).toBeCloseTo(31.2, 9);
+  });
+
+  it("no prediction or no stored drivers: nothing to draw", () => {
+    expect(driversView({ ...TEX_OU, model: null })).toBeNull();
+    expect(driversView(PUR_OSU)).toBeNull();
+  });
+});
+
+describe("distributionView (AC-2)", () => {
+  const view = distributionView(TEX_OU)!;
+
+  it("runs from the market favourite's side: Texas is positive, the market line at 6.5", () => {
+    expect(view.positive).toBe("away");
+    expect(view.market).toEqual({ x: 6.5, label: "Market TEX −6.5" });
+    expect(view.model).toEqual({ x: 1.3, label: "Model TEX by 1.3" });
+    expect(view.subtitle).toBe("Where the final score could land · centred on TEX by 1.3 · σ 13.8");
+  });
+
+  it("the response's points, flipped to that side, whole margins", () => {
+    const at = (x: number) => view.points.find((p) => p.x === x)!;
+    const source = TEX_OU.distribution!.points.find((p) => p.margin === -3)!;
+    expect(at(3).p).toBeCloseTo(source.prob, 12);
+    expect(view.points.length).toBe(TEX_OU.distribution!.points.length);
+    expect(view.points[0].x).toBeLessThan(view.points[view.points.length - 1].x);
+  });
+
+  it("shades the side the model likes: Oklahoma covers below Texas by 6.5, the push bucket left out", () => {
+    expect(view.cover).toMatchObject({ team: "Oklahoma", text: "65%", pick: true });
+    const shaded = view.points.filter((p) => p.cover > 0).map((p) => p.x);
+    expect(Math.max(...shaded)).toBe(6);
+    expect(Math.min(...shaded)).toBe(view.points[0].x);
+    expect(view.points.filter((p) => p.x >= 7).every((p) => p.cover === 0)).toBe(true);
+    expect(view.caption).toBe("Oklahoma covers in 65% of outcomes.");
+  });
+
+  it("the outcome bar: three parts from the response's split, adding to 100", () => {
+    expect(view.split!.parts.map((p) => [p.label, p.pct])).toEqual([
+      ["Oklahoma wins", 46],
+      ["TEX by 1–6", 19],
+      ["TEX by 7+", 35],
+    ]);
+    expect(view.split!.parts.reduce((sum, p) => sum + p.pct, 0)).toBe(100);
+  });
+
+  it("an axis out to about 2.5σ either side, ticked in twenties here", () => {
+    expect(view.domain).toEqual([-40, 40]);
+    expect(view.ticks.map((t) => t.label)).toEqual(["OU by 40", "OU by 20", "Even", "TEX by 20", "TEX by 40"]);
+  });
+
+  it("an away-side favourite flips nothing: Ohio State is positive, covers by 28+", () => {
+    const osu = distributionView(PUR_OSU)!;
+    expect(osu.positive).toBe("home");
+    expect(osu.market).toEqual({ x: 27.5, label: "Market OSU −27.5" });
+    expect(osu.cover).toMatchObject({ team: "Ohio State" });
+    expect(osu.split!.parts.map((p) => p.label)).toEqual(["Purdue wins", "OSU by 1–27", "OSU by 28+"]);
+  });
+
+  it("no line: the curve only, no market line, no cover, no split", () => {
+    const view = distributionView(FUR_CLEM)!;
+    expect(view.positive).toBe("home");
+    expect(view.market).toBeNull();
+    expect(view.cover).toBeNull();
+    expect(view.split).toBeNull();
+    expect(view.points.every((p) => p.cover === 0)).toBe(true);
+    expect(view.model.label).toBe("Model CLEM by 34.0");
+    expect(view.caption).toContain("No sportsbook line");
+  });
+
+  it("Plain English and Show the math differ; the math names σ and the centre", () => {
+    // The caption is its own line, so the explanation doesn't repeat it.
+    expect(view.plain).not.toContain("covers in 65%");
+    expect(view.plain).toContain("It wins outright in 46%, and loses by 6 or fewer in another 19%. Texas has to win by 7+ to cover.");
+    expect(view.plain).toContain("About two thirds of games land within 13.8 points");
+    expect(view.math).toContain("σ 13.8");
+    expect(view.math).not.toBe(view.plain);
+  });
+
+  it("no prediction or no distribution: nothing to draw", () => {
+    expect(distributionView({ ...TEX_OU, distribution: null })).toBeNull();
+    expect(distributionView({ ...TEX_OU, model: null })).toBeNull();
+  });
+});
+
+describe("unitsView (AC-3)", () => {
+  const view = unitsView(TEX_OU)!;
+
+  it("one group per side with the ball, each unit's offense against the other's defense", () => {
+    expect(view.groups.map((g) => g.title)).toEqual(["When Texas has the ball", "When Oklahoma has the ball"]);
+    const [texas, oklahoma] = view.groups;
+    expect(texas.rows.map((r) => r.label)).toEqual(["Rush EPA/play", "Pass EPA/play", "Success rate"]);
+    expect(texas.rows[1].offense).toMatchObject({ text: "TEX offense 97th", pct: 96.9, side: "away" });
+    expect(texas.rows[1].defense).toMatchObject({ text: "OU defense 99th", pct: 98.7, side: "home" });
+    expect(oklahoma.rows[1].offense).toMatchObject({ text: "OU offense 98th", pct: 97.8 });
+    expect(oklahoma.rows[1].defense).toMatchObject({ text: "TEX defense 96th", pct: 96.1 });
+  });
+
+  it("an unrated team's bars say so instead of drawing", () => {
+    const furman = unitsView(FUR_CLEM)!;
+    expect(furman.groups[0].rows[0].offense).toMatchObject({ text: "FUR offense not rated", pct: null });
+    expect(furman.groups[0].rows[0].defense).toMatchObject({ text: "CLEM defense 96th" });
+    expect(furman.groups[1].rows[0].offense).toMatchObject({ text: "CLEM offense 85th" });
+    expect(furman.groups[1].rows[0].defense).toMatchObject({ text: "FUR defense not rated", pct: null });
+  });
+
+  it("Plain English names the widest gap on the board; Show the math says how a percentile is read", () => {
+    expect(view.plain).toContain("widest gap");
+    expect(view.plain).toContain("Success rate");
+    expect(view.math).toContain("ties counting half");
+  });
+
+  it("no ratings: nothing to draw", () => {
+    expect(unitsView({ ...TEX_OU, units: [] })).toBeNull();
+    expect(unitsView({ ...TEX_OU, model: null })).toBeNull();
+  });
+});
+
+describe("panelsShown (AC-5)", () => {
+  it("a prediction shows the panels, live and final games included; none without one", () => {
+    for (const game of [TEX_OU, PUR_OSU, UNLV_BSU, FUR_CLEM, MICH_NW]) expect(panelsShown(game)).toBe(true);
+    expect(panelsShown({ ...TEX_OU, model: null })).toBe(false);
+  });
+});
+

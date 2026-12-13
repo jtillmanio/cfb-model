@@ -12,15 +12,16 @@ import {
   type Game,
   gapView,
   headerView,
-  lineChart,
   numberView,
+  panelsShown,
   parseGameId,
 } from "@/lib/game";
 import { raceWakeNote } from "@/lib/login";
 
 import { GameFrame, GameHeader } from "./game-header";
-import { LineMovement } from "./line-movement";
 import { GameLoading } from "./loading";
+import { MathProvider, MathToggle } from "./math-mode";
+import { GamePanels } from "./panels";
 import { StatusBand } from "./status-band";
 import { TheNumber } from "./the-number";
 
@@ -33,8 +34,9 @@ type Result = { ok: true; data: Game | null } | { ok: false };
 // is drawn on the server ("API unreachable" inside the shell, no saved copy, D-096); an unknown id
 // is not-found inside the shell, never a 500. A non-numeric id makes no call at all.
 //
-// Below The Number, TASK-092 adds the drivers, the margin distribution and the unit matchup in the
-// grid's left column; Line movement holds the right one, where the desktop board puts it.
+// Below The Number, `GamePanels` lays out the drivers, the margin distribution, Line movement, the
+// unit matchup and the (disabled) adjustment control (TASK-092); the Plain English / Show the math
+// switch in the header changes their explanation text.
 export default async function GamePage({ params }: { params: Promise<{ id: string }> }) {
   // Request-time data: never prerendered at build, streamed behind loading.tsx.
   await connection();
@@ -87,14 +89,12 @@ function GameView({ result, id }: { result: Result; id: number }) {
   return (
     <AppShell active="this-week" path={path} shell={game.shell} state="ready">
       <GameFrame title={header.title}>
-        <GameHeader view={header} />
-        {band && <StatusBand band={band} calibrated={calibrated} />}
-        <TheNumber view={numberView(game)} gap={gapView(game)} explainer={explainer(game)} calibrated={calibrated} />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
-          <div className="lg:col-start-2">
-            <LineMovement view={lineChart(game)} />
-          </div>
-        </div>
+        <MathProvider>
+          <GameHeader view={header} actions={panelsShown(game) ? <MathToggle /> : null} />
+          {band && <StatusBand band={band} calibrated={calibrated} />}
+          <TheNumber view={numberView(game)} gap={gapView(game)} explainer={explainer(game)} calibrated={calibrated} />
+          <GamePanels game={game} />
+        </MathProvider>
       </GameFrame>
     </AppShell>
   );
