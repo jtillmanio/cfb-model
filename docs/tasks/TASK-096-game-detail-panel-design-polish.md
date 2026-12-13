@@ -23,7 +23,7 @@ The drivers, projected-margin and unit-matchup panels carry the details the Game
 - Screen: S-03 (`docs/05-ui-design-brief.md` › Screen inventory).
 - Design: `design/handoff/designs/Game Detail Desktop.dc.html` and `Game Detail Mobile.dc.html`; references `design/handoff/screenshots/05-game-detail-desktop.png` and `06-game-detail-mobile.png`.
 - Decisions: D-195 (how the panels are built and when they show), D-071, D-073.
-- *From TASK-092 (feat/092-game-detail-drivers-matchup), ui-verifier R1:* the deviations it found against the boards, none of which the task's acceptance criteria required:
+- *From TASK-092 (PR #203), ui-verifier R1:* the deviations it found against the boards, none of which the task's acceptance criteria required:
   - The curve draws solid shading and no "OU covers 63% / TEX covers 37%" labels inside the curve; the board hatches the shading, labels each side inside the curve and titles the axis "Final margin · Oklahoma wins ← → Texas wins".
   - The waterfall has no Matchup / Side / Pts / Running column header and keeps the response's order; the board sorts rows by size.
   - The unit matchup has Rush EPA, Pass EPA and Success rate; the board adds explosiveness and "Offense, all plays", and shows the EPA/play value under Pass and Rush.
