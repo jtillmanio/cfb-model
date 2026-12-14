@@ -9,7 +9,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261129.1",
+    "@cloudflare/workers-types": "5.20261203.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26",
     "eslint": "^10",
