@@ -77,6 +77,85 @@ test("AC-2: Line movement steps through all five pulls with kickoff and the pick
   await expect(card.locator(".recharts-reference-dot")).toHaveCount(1);
 });
 
+test("TASK-092 AC-1: the drivers waterfall lands on the model margin, +1.3 TEX", async ({ page }) => {
+  await openGame(page, "Texas", "Oklahoma");
+  const card = page.locator("[data-slot=drivers]");
+  await card.scrollIntoViewIfNeeded();
+  // One neutral bar per driver: Home field and three stats, each side.
+  await expect(card.locator("[data-slot=driver-bar]")).toHaveCount(7);
+  await expect(card.locator("[data-slot=driver-row]").nth(2).locator("[data-slot=driver-label]")).toHaveText(
+    "Texas pass offense vs Oklahoma pass defense",
+  );
+  await expect(card.locator("[data-slot=driver-row]").nth(2).locator("[data-slot=driver-points]")).toHaveText("+3.8");
+  await expect(card.locator("[data-slot=driver-row]").last().locator("[data-slot=driver-running]")).toHaveText("= +1.3");
+  const total = card.locator("[data-slot=driver-total]");
+  await expect(total.locator("[data-slot=driver-total-value]")).toHaveText("+1.3");
+  await expect(total).toContainText("Model margin");
+  await expect(total).toContainText("= model line TEX −1.3");
+  // The bars hold still while the explanation switches.
+  const bars = card.locator("[data-slot=driver-bar]");
+  const before = await bars.evaluateAll((els) => els.map((el) => el.getAttribute("style")));
+  await page.getByRole("button", { name: /Show the math/ }).click();
+  await expect(card.locator("[data-slot=explain]")).toContainText("0.0 + 1.6 − 3.8 + 2.4 − 0.9 − 0.4 − 0.2 = −1.3");
+  expect(await bars.evaluateAll((els) => els.map((el) => el.getAttribute("style")))).toEqual(before);
+});
+
+test("TASK-092 AC-2, AC-3, AC-4: the curve, the outcome split, the unit bars and the disabled adjustment", async ({
+  page,
+}) => {
+  await openGame(page, "Texas", "Oklahoma");
+  const curve = page.locator("[data-slot=margin-distribution]");
+  await curve.scrollIntoViewIfNeeded();
+  await expect(curve.locator("[data-slot=distribution-subtitle]")).toHaveText(
+    "Where the final score could land · centred on TEX by 1.3 · σ 13.8",
+  );
+  await expect(curve.locator("[data-slot=distribution-chart]")).toContainText("Market TEX −6.5");
+  // The caption's % is The Number's cover % (65%, not the design's 63%).
+  await expect(curve.locator("[data-slot=distribution-caption]")).toHaveText("Oklahoma covers in 65% of outcomes.");
+  await expect(curve.locator("[data-slot=split-part]")).toHaveText(["46%", "19%", "35%"]);
+
+  // The axis labels stay inside the card and never touch each other, even at 390 px (Review R2).
+  const axis = curve.locator("[data-slot=distribution-chart] svg text", { hasText: /^(Even|\w+ by \d+)$/ });
+  await expect(axis.first()).toBeVisible();
+  const boxes = await axis.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    }),
+  );
+  const card = (await curve.boundingBox())!;
+  expect(boxes.length).toBeGreaterThanOrEqual(3);
+  for (const [i, box] of boxes.entries()) {
+    expect(box.left).toBeGreaterThanOrEqual(card.x);
+    expect(box.right).toBeLessThanOrEqual(card.x + card.width);
+    if (i > 0) expect(box.left).toBeGreaterThan(boxes[i - 1].right);
+  }
+
+  const units = page.locator("[data-slot=unit-matchup]");
+  await units.scrollIntoViewIfNeeded();
+  await expect(units.getByRole("img", { name: "TEX offense 97th" })).toBeVisible();
+  await expect(units.getByRole("img", { name: "OU defense 99th" })).toBeVisible();
+  await expect(units.locator("[data-slot=unit-group]")).toHaveCount(2);
+
+  const adjust = page.locator("[data-slot=manual-adjustment]");
+  await adjust.scrollIntoViewIfNeeded();
+  await expect(adjust).toContainText("Coming later");
+  await expect(adjust.getByRole("button", { name: "Apply" })).toBeDisabled();
+  await expect(adjust.getByRole("button", { name: "Apply" })).toHaveAttribute("aria-disabled", "true");
+});
+
+test("TASK-092 AC-5: a game with a prediction and no stored drivers still draws the curve and the matchup", async ({
+  page,
+}) => {
+  await openGame(page, "Furman", "Clemson");
+  await expect(page.locator("[data-slot=drivers-empty]")).toContainText("This prediction has no driver breakdown.");
+  await expect(page.locator("[data-slot=margin-distribution]")).toBeAttached();
+  await expect(page.locator("[data-slot=distribution-chart]")).not.toContainText("Market");
+  await expect(page.locator("[data-slot=split-part]")).toHaveCount(0);
+  await expect(page.locator("[data-slot=unit-matchup]")).toContainText("FUR offense");
+  await expect(page.locator("[data-slot=unit-matchup]")).toContainText("Not rated");
+});
+
 test.describe("AC-3: live, final, no line and not a pick", () => {
   test("Purdue @ Ohio State: the live band and the pregame Number frozen at kickoff", async ({ page }) => {
     await openGame(page, "Purdue", "Ohio State");
@@ -172,9 +251,15 @@ test("AC-6: no sideways scroll and 44px targets, at this width and at 768", asyn
   }
   if ((page.viewportSize()?.width ?? 0) >= 1440) {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await openGame(page, "NC State", "Michigan State");
-    await noSideScroll(page);
-    await tapTargets(page);
+    // Texas vs Oklahoma draws every panel (drivers and all); NC State @ Michigan State is the busy one.
+    for (const [away, home] of [
+      ["Texas", "Oklahoma"],
+      ["NC State", "Michigan State"],
+    ]) {
+      await openGame(page, away, home);
+      await noSideScroll(page);
+      await tapTargets(page);
+    }
   }
 });
 

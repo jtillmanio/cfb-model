@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 // Game Detail's frame and header (S-03; Game Detail Desktop / Mobile boards, TASK-091). The loaded
 // page, loading.tsx and not-found.tsx share the frame, so the skeleton sits where the page will.
 // The header carries the teams with each one's model rank and W-L before the game (D-192), the
-// kickoff in ET and the venue. ATS records, the weather line, the star and the Math toggle are
-// later work (TASK-091 Follow-ups, TASK-092).
+// kickoff in ET and the venue; `actions` holds the Plain English / Show the math switch (TASK-092)
+// when the game has a prediction to explain. ATS records, the weather line and the star are later
+// work (TASK-091 Follow-ups, TASK-094).
 
 /** The page's column: the breadcrumb back to This Week, then the content. */
 export function GameFrame({ title, children }: { title: string; children: ReactNode }) {
@@ -69,9 +70,9 @@ function Team({ team, align }: { team: HeaderTeam; align: "start" | "end" }) {
   );
 }
 
-export function GameHeader({ view }: { view: HeaderView }) {
+export function GameHeader({ view, actions }: { view: HeaderView; actions?: ReactNode }) {
   return (
-    <header data-slot="game-header" className="flex flex-col gap-2 md:flex-row md:items-center md:gap-5">
+    <header data-slot="game-header" className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-5 md:gap-y-2">
       <h1 className="sr-only">{view.title}</h1>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 md:flex md:gap-5">
         <Team team={view.away} align="start" />
@@ -102,6 +103,7 @@ export function GameHeader({ view }: { view: HeaderView }) {
         </span>
         {view.venue && <span>{view.venue}</span>}
       </div>
+      {actions && <div className="md:ml-auto">{actions}</div>}
     </header>
   );
 }

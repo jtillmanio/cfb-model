@@ -1,8 +1,33 @@
 import type { Game } from "./game";
 
 // The six Game Detail instances of the seeded fixture at the slate's time (Sat 2026-10-10 2:15 PM
-// ET), as `GET /api/py/games/{id}` served them (TASK-091), for unit and component tests. TASK-092's
-// panels (drivers, distribution, units) are left empty here; its own tests bring them.
+// ET), as `GET /api/py/games/{id}` served them (TASK-091, TASK-092), for unit and component tests.
+// `drivers`, `distribution` and `units` are as the seeded DB serves them: only Texas vs Oklahoma has
+// stored drivers there (the other games' predictions carry none), and a distribution's `points` are
+// computed by `marginPoints` below the way the API does (whole-number margins over the centre ±4σ,
+// `Φ((m + ½ − c) / σ) − Φ((m − ½ − c) / σ)`) instead of listing a hundred rows a game.
+
+/** The error function (Abramowitz and Stegun 7.1.26, |error| < 1.5e-7). */
+function erf(x: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const poly = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  const y = 1 - poly * Math.exp(-x * x);
+  return x < 0 ? -y : y;
+}
+
+function normalCdf(x: number, mean: number, sd: number): number {
+  return 0.5 * (1 + erf((x - mean) / (sd * Math.SQRT2)));
+}
+
+export function marginPoints(center: number, sd: number): { margin: number; prob: number }[] {
+  const low = Math.floor(center - 4 * sd);
+  const high = Math.ceil(center + 4 * sd);
+  const points: { margin: number; prob: number }[] = [];
+  for (let margin = low; margin <= high; margin++) {
+    points.push({ margin, prob: normalCdf(margin + 0.5, center, sd) - normalCdf(margin - 0.5, center, sd) });
+  }
+  return points;
+}
 
 export const SHELL: Game["shell"] = {
   season: 2026,
@@ -165,9 +190,149 @@ export const TEX_OU: Game = {
       current: true
     }
   ],
-  drivers: [],
-  distribution: null,
-  units: [],
+  drivers: [
+    {
+      label: "Home field",
+      points: 0,
+      kind: "home_field",
+      input: null,
+      input_label: null,
+      offense: null,
+      defense: null,
+      offense_team_id: null,
+      defense_team_id: null
+    },
+    {
+      label: "Pass EPA/play: home offense vs away defense",
+      points: 1.6,
+      kind: "unit",
+      input: "pass_epa_per_play",
+      input_label: "Pass EPA/play",
+      offense: "home",
+      defense: "away",
+      offense_team_id: 4,
+      defense_team_id: 2
+    },
+    {
+      label: "Pass EPA/play: away offense vs home defense",
+      points: -3.8,
+      kind: "unit",
+      input: "pass_epa_per_play",
+      input_label: "Pass EPA/play",
+      offense: "away",
+      defense: "home",
+      offense_team_id: 2,
+      defense_team_id: 4
+    },
+    {
+      label: "Rush EPA/play: home offense vs away defense",
+      points: 2.4,
+      kind: "unit",
+      input: "rush_epa_per_play",
+      input_label: "Rush EPA/play",
+      offense: "home",
+      defense: "away",
+      offense_team_id: 4,
+      defense_team_id: 2
+    },
+    {
+      label: "Rush EPA/play: away offense vs home defense",
+      points: -0.9,
+      kind: "unit",
+      input: "rush_epa_per_play",
+      input_label: "Rush EPA/play",
+      offense: "away",
+      defense: "home",
+      offense_team_id: 2,
+      defense_team_id: 4
+    },
+    {
+      label: "Success rate: home offense vs away defense",
+      points: -0.4,
+      kind: "unit",
+      input: "success_rate",
+      input_label: "Success rate",
+      offense: "home",
+      defense: "away",
+      offense_team_id: 4,
+      defense_team_id: 2
+    },
+    {
+      label: "Success rate: away offense vs home defense",
+      points: -0.2,
+      kind: "unit",
+      input: "success_rate",
+      input_label: "Success rate",
+      offense: "away",
+      defense: "home",
+      offense_team_id: 2,
+      defense_team_id: 4
+    }
+  ],
+  distribution: {
+    kind: "normal",
+    sd: 13.8,
+    center: -1.3,
+    outcomes: {
+      spread_home: 6.5,
+      favorite: "away",
+      underdog_wins: 0.462473991152599,
+      favorite_wins_without_covering: 0.18436919691450804,
+      favorite_covers: 0.3531568119328929,
+      push: 0
+    },
+    points: marginPoints(-1.3, 13.8),
+  },
+  units: [
+    {
+      input: "rush_epa_per_play",
+      label: "Rush EPA/play",
+      home: {
+        offense: 4.3,
+        offense_pct: 96.9,
+        defense: 4,
+        defense_pct: 97.8
+      },
+      away: {
+        offense: 6.8,
+        offense_pct: 99.6,
+        defense: 3.4,
+        defense_pct: 94.7
+      }
+    },
+    {
+      input: "pass_epa_per_play",
+      label: "Pass EPA/play",
+      home: {
+        offense: 4.9,
+        offense_pct: 97.8,
+        defense: 5.6,
+        defense_pct: 98.7
+      },
+      away: {
+        offense: 4.7,
+        offense_pct: 96.9,
+        defense: 3.8,
+        defense_pct: 96.1
+      }
+    },
+    {
+      input: "success_rate",
+      label: "Success rate",
+      home: {
+        offense: 3.4,
+        offense_pct: 95.2,
+        defense: 2.2,
+        defense_pct: 86
+      },
+      away: {
+        offense: 4.5,
+        offense_pct: 98.7,
+        defense: 2.7,
+        defense_pct: 89.5
+      }
+    }
+  ],
   shell: SHELL,
 };
 
@@ -285,8 +450,70 @@ export const PUR_OSU: Game = {
     }
   ],
   drivers: [],
-  distribution: null,
-  units: [],
+  distribution: {
+    kind: "normal",
+    sd: 13.8,
+    center: 31.2,
+    outcomes: {
+      spread_home: -27.5,
+      favorite: "home",
+      underdog_wins: 0.011883667630696315,
+      favorite_wins_without_covering: 0.3824213698594496,
+      favorite_covers: 0.6056949625098541,
+      push: 0
+    },
+    points: marginPoints(31.2, 13.8),
+  },
+  units: [
+    {
+      input: "rush_epa_per_play",
+      label: "Rush EPA/play",
+      home: {
+        offense: 3.6,
+        offense_pct: 93.4,
+        defense: 3.9,
+        defense_pct: 96.9
+      },
+      away: {
+        offense: 0.6,
+        offense_pct: 63.6,
+        defense: 0.3,
+        defense_pct: 55.7
+      }
+    },
+    {
+      input: "pass_epa_per_play",
+      label: "Pass EPA/play",
+      home: {
+        offense: 4.3,
+        offense_pct: 94.7,
+        defense: 5.7,
+        defense_pct: 99.6
+      },
+      away: {
+        offense: -0.6,
+        offense_pct: 42.1,
+        defense: 1.1,
+        defense_pct: 67.1
+      }
+    },
+    {
+      input: "success_rate",
+      label: "Success rate",
+      home: {
+        offense: 6.2,
+        offense_pct: 99.6,
+        defense: 3.7,
+        defense_pct: 93.9
+      },
+      away: {
+        offense: -0.8,
+        offense_pct: 31.1,
+        defense: -2.1,
+        defense_pct: 14.5
+      }
+    }
+  ],
   shell: SHELL,
 };
 
@@ -380,8 +607,70 @@ export const UNLV_BSU: Game = {
   ],
   picks: [],
   drivers: [],
-  distribution: null,
-  units: [],
+  distribution: {
+    kind: "normal",
+    sd: 13.8,
+    center: 9.1,
+    outcomes: {
+      spread_home: -10,
+      favorite: "home",
+      underdog_wins: 0.2548129582517792,
+      favorite_wins_without_covering: 0.271186584574136,
+      favorite_covers: 0.4740004571740848,
+      push: 0
+    },
+    points: marginPoints(9.1, 13.8),
+  },
+  units: [
+    {
+      input: "rush_epa_per_play",
+      label: "Rush EPA/play",
+      home: {
+        offense: 1.9,
+        offense_pct: 82,
+        defense: 2.4,
+        defense_pct: 90.4
+      },
+      away: {
+        offense: 0.6,
+        offense_pct: 63.6,
+        defense: 0.7,
+        defense_pct: 62.7
+      }
+    },
+    {
+      input: "pass_epa_per_play",
+      label: "Pass EPA/play",
+      home: {
+        offense: 2,
+        offense_pct: 84.2,
+        defense: 1.1,
+        defense_pct: 67.1
+      },
+      away: {
+        offense: -1,
+        offense_pct: 33.8,
+        defense: -1.1,
+        defense_pct: 28.5
+      }
+    },
+    {
+      input: "success_rate",
+      label: "Success rate",
+      home: {
+        offense: 2,
+        offense_pct: 78.5,
+        defense: 0.2,
+        defense_pct: 49.6
+      },
+      away: {
+        offense: 1.2,
+        offense_pct: 66.2,
+        defense: 1.4,
+        defense_pct: 75.9
+      }
+    }
+  ],
   shell: SHELL,
 };
 
@@ -466,8 +755,48 @@ export const FUR_CLEM: Game = {
   ],
   picks: [],
   drivers: [],
-  distribution: null,
-  units: [],
+  distribution: {
+    kind: "normal",
+    sd: 13.8,
+    center: 34,
+    outcomes: null,
+    points: marginPoints(34, 13.8),
+  },
+  units: [
+    {
+      input: "rush_epa_per_play",
+      label: "Rush EPA/play",
+      home: {
+        offense: 2.2,
+        offense_pct: 85.1,
+        defense: 3.8,
+        defense_pct: 96.1
+      },
+      away: null
+    },
+    {
+      input: "pass_epa_per_play",
+      label: "Pass EPA/play",
+      home: {
+        offense: 1.2,
+        offense_pct: 76.3,
+        defense: 2.7,
+        defense_pct: 89.5
+      },
+      away: null
+    },
+    {
+      input: "success_rate",
+      label: "Success rate",
+      home: {
+        offense: 1.1,
+        offense_pct: 61.8,
+        defense: 0.9,
+        defense_pct: 68
+      },
+      away: null
+    }
+  ],
   shell: SHELL,
 };
 
@@ -561,8 +890,70 @@ export const MICH_NW: Game = {
   ],
   picks: [],
   drivers: [],
-  distribution: null,
-  units: [],
+  distribution: {
+    kind: "normal",
+    sd: 13.8,
+    center: -8.4,
+    outcomes: {
+      spread_home: 9,
+      favorite: "away",
+      underdog_wins: 0.271363094722586,
+      favorite_wins_without_covering: 0.24597675855280265,
+      favorite_covers: 0.4826601467246113,
+      push: 0
+    },
+    points: marginPoints(-8.4, 13.8),
+  },
+  units: [
+    {
+      input: "rush_epa_per_play",
+      label: "Rush EPA/play",
+      home: {
+        offense: -0.7,
+        offense_pct: 37.7,
+        defense: -0.3,
+        defense_pct: 39
+      },
+      away: {
+        offense: 1.3,
+        offense_pct: 71.9,
+        defense: 1.9,
+        defense_pct: 82.9
+      }
+    },
+    {
+      input: "pass_epa_per_play",
+      label: "Pass EPA/play",
+      home: {
+        offense: -0.3,
+        offense_pct: 50,
+        defense: 0,
+        defense_pct: 46.1
+      },
+      away: {
+        offense: 0.5,
+        offense_pct: 66.7,
+        defense: 2.3,
+        defense_pct: 82.5
+      }
+    },
+    {
+      input: "success_rate",
+      label: "Success rate",
+      home: {
+        offense: 2,
+        offense_pct: 78.5,
+        defense: 2.3,
+        defense_pct: 87.3
+      },
+      away: {
+        offense: 1.9,
+        offense_pct: 76.8,
+        defense: 4.4,
+        defense_pct: 96.1
+      }
+    }
+  ],
   shell: SHELL,
 };
 
@@ -795,7 +1186,69 @@ export const NCST_MSU: Game = {
     }
   ],
   drivers: [],
-  distribution: null,
-  units: [],
+  distribution: {
+    kind: "normal",
+    sd: 13.8,
+    center: -10.6,
+    outcomes: {
+      spread_home: 10,
+      favorite: "away",
+      underdog_wins: 0.2212091532537892,
+      favorite_wins_without_covering: 0.2614509934708221,
+      favorite_covers: 0.5173398532753887,
+      push: 0
+    },
+    points: marginPoints(-10.6, 13.8),
+  },
+  units: [
+    {
+      input: "rush_epa_per_play",
+      label: "Rush EPA/play",
+      home: {
+        offense: -0.7,
+        offense_pct: 37.7,
+        defense: -4,
+        defense_pct: 1.3
+      },
+      away: {
+        offense: -1.1,
+        offense_pct: 30.3,
+        defense: -0.6,
+        defense_pct: 34.2
+      }
+    },
+    {
+      input: "pass_epa_per_play",
+      label: "Pass EPA/play",
+      home: {
+        offense: -2.3,
+        offense_pct: 9.2,
+        defense: -4.5,
+        defense_pct: 0.9
+      },
+      away: {
+        offense: -1.7,
+        offense_pct: 18,
+        defense: -0.7,
+        defense_pct: 34.6
+      }
+    },
+    {
+      input: "success_rate",
+      label: "Success rate",
+      home: {
+        offense: -1.8,
+        offense_pct: 13.2,
+        defense: -1,
+        defense_pct: 30.7
+      },
+      away: {
+        offense: 2.1,
+        offense_pct: 82,
+        defense: 0.3,
+        defense_pct: 54.8
+      }
+    }
+  ],
   shell: SHELL,
 };

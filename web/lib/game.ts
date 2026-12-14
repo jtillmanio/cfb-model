@@ -12,6 +12,7 @@ import {
   formatLiveScore,
   formatMargin,
   formatModelLine,
+  formatOrdinal,
   formatPercent,
   formatPoints,
   formatPrice,
@@ -34,7 +35,7 @@ import { coverStanding, SLATE_ZONE } from "./slate";
 
 export type Game = components["schemas"]["GameOut"];
 export type GameTeam = components["schemas"]["GameTeamOut"];
-type Side = "home" | "away";
+export type Side = "home" | "away";
 
 /** Every time on the page is Eastern until Settings' time zone lands (M8.8), as This Week's. */
 export const GAME_ZONE = SLATE_ZONE;
@@ -826,3 +827,393 @@ export function lineChart(game: Game, zone: string = GAME_ZONE): LineChart {
     summary,
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// The three panels under The Number (TASK-092): drivers, the margin distribution, the unit matchup.
+// The UI never computes model math: the points, the outcome split and the percentiles are the
+// response's; what is done here is orientation (which side is positive), running totals, whole-
+// number rounding that still adds to 100, and words.
+
+/** A prediction exists: the three panels draw from it, live and final games included (D-192). */
+export function panelsShown(game: Game): boolean {
+  return game.model !== null;
+}
+
+/** Strip float noise from a running sum, and the sign of a zero. */
+function tidy(value: number): number {
+  return Math.round(value * 1e9) / 1e9 + 0;
+}
+
+const nameOf = (game: Game, side: Side): string => game[side].school;
+
+// Prediction drivers: a waterfall from the model's favourite's side.
+
+export type DriverRow = {
+  /** `Texas pass offense vs Oklahoma pass defense`, `Home field (neutral site)`. */
+  label: string;
+  /** From the reference side: positive helps it. */
+  value: number;
+  /** `+3.8`, `−2.4`, `0.0`. */
+  points: string;
+  /** `= +2.2`: the running total after this row. */
+  running: string;
+  /** The running total before and after this row, from the reference side. */
+  before: number;
+  after: number;
+  /** The abbreviation of the team the row helps; null when it is even. */
+  team: string | null;
+  side: Side | null;
+};
+
+export type DriversView = {
+  /** The side drawn as positive: the model's favourite (home on an even model line). */
+  reference: Side;
+  /** Each side's abbreviation and colour, for the "Helps …" chips. */
+  teams: Record<Side, { abbr: string; color: string | null }>;
+  subtitle: string;
+  rows: DriverRow[];
+  total: { value: number; text: string; team: string; line: string };
+  /** The axis runs from −domain to +domain. */
+  domain: number;
+  ticks: number[];
+  plain: string;
+  math: string;
+};
+
+/** `pass` for `Pass EPA/play`; null for an input whose name isn't one word. */
+function unitWord(inputLabel: string | null): string | null {
+  const found = inputLabel === null ? null : /^(\w+) EPA\/play$/.exec(inputLabel);
+  return found ? found[1].toLowerCase() : null;
+}
+
+function driverLabel(game: Game, d: Game["drivers"][number]): string {
+  if (d.kind === "home_field") return game.neutral_site ? `${d.label} (neutral site)` : d.label;
+  if (d.kind !== "unit" || d.offense === null || d.defense === null) return d.label;
+  const off = nameOf(game, d.offense);
+  const def = nameOf(game, d.defense);
+  const word = unitWord(d.input_label);
+  if (word !== null) return `${off} ${word} offense vs ${def} ${word} defense`;
+  return `${off} offense vs ${def} defense${d.input_label ? ` · ${d.input_label.toLowerCase()}` : ""}`;
+}
+
+export function driversView(game: Game): DriversView | null {
+  const { model } = game;
+  if (model === null || game.drivers.length === 0) return null;
+  const names = abbrs(game);
+  const reference: Side = model.pred_margin >= 0 ? "home" : "away";
+  const flip = reference === "home" ? 1 : -1;
+  let run = 0;
+  const rows: DriverRow[] = game.drivers.map((d) => {
+    const value = tidy(d.points * flip);
+    const before = run;
+    run = tidy(run + value);
+    const even = signed(value, 1) === signed(0, 1);
+    const side: Side | null = even ? null : value > 0 ? reference : other(reference);
+    return {
+      label: driverLabel(game, d),
+      value,
+      points: signed(value, 1),
+      running: `= ${signed(run, 1)}`,
+      before,
+      after: run,
+      team: side === null ? null : names[side],
+      side,
+    };
+  });
+
+  const totalValue = tidy(model.pred_margin * flip);
+  const biggest = Math.max(totalValue, ...rows.flatMap((r) => [Math.abs(r.value), Math.abs(r.before), Math.abs(r.after)]));
+  const step = biggest <= 8 ? 2 : biggest <= 20 ? 5 : 10;
+  const half = Math.max(4, Math.ceil(biggest / step) * step);
+  const ticks: number[] = [];
+  for (let v = -half; v <= half; v += step) ticks.push(v);
+
+  const refName = nameOf(game, reference);
+  const otherName = nameOf(game, other(reference));
+  const lead = formatMargin(model.pred_margin);
+  const even = lead === formatMargin(0);
+  const units = rows.filter((_, i) => game.drivers[i].kind !== "home_field");
+  const top = units.filter((r) => r.value > 0).sort((a, b) => b.value - a.value)[0];
+  const answer = units.filter((r) => r.value < 0).sort((a, b) => a.value - b.value)[0];
+  const current = game.market.current_spread_home;
+  const plain = [
+    "Read top to bottom: each bar starts where the last one ended.",
+    top ? `${refName}'s biggest push is ${top.label} (${top.points}).` : null,
+    answer ? `${otherName}'s best answer is ${answer.label} (${answer.points}).` : null,
+    even ? "Altogether the model has it even." : `Altogether the model has ${refName} ahead by ${lead}.`,
+    current === null ? null : `The market line is ${formatSpread(current, names.home, names.away)}.`,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
+
+  const terms = game.drivers.map((d, i) => {
+    const text = formatMargin(Math.abs(d.points));
+    const negative = signed(d.points, 1).startsWith("−");
+    return i === 0 ? `${negative ? "−" : ""}${text}` : `${negative ? "−" : "+"} ${text}`;
+  });
+  const math =
+    `Each term is one stat's weight times one team's rating, minus the other team's, in points, ` +
+    `as ${game.home.school} minus ${game.away.school}: ${terms.join(" ")} = ${signed(model.pred_margin, 1)} ` +
+    `(home − away). Home field is part of the sum, and is 0.0 at a neutral site.`;
+
+  return {
+    reference,
+    teams: {
+      home: { abbr: names.home, color: game.home.color },
+      away: { abbr: names.away, color: game.away.color },
+    },
+    subtitle: even ? "Why the model has it even" : `Why the model has ${refName} by ${lead}`,
+    rows,
+    total: {
+      value: totalValue,
+      text: signed(totalValue, 1),
+      team: names[reference],
+      line: `= model line ${formatModelLine(model.pred_margin, names.home, names.away)}`,
+    },
+    domain: half,
+    ticks,
+    plain,
+    math,
+  };
+}
+
+// Projected margin: the distribution's curve, the market line, the covering side's area, the split.
+
+export type DistributionPoint = {
+  /** The final margin from the positive side's view (positive: that side wins by x). */
+  x: number;
+  /** The share of outcomes landing on this whole-number margin. */
+  p: number;
+  /** `p` where the model's side covers, else 0: the shaded area. */
+  cover: number;
+};
+
+export type SplitPart = {
+  key: "underdog" | "between" | "covers" | "push";
+  label: string;
+  /** A whole percent; the parts add to 100. */
+  pct: number;
+  /** The model's side covers in this part (the bar tints it like the curve's shaded area). */
+  covering: boolean;
+};
+
+export type DistributionView = {
+  /** The market favourite's side (the model's when there is no line): the right of the axis. */
+  positive: Side;
+  subtitle: string;
+  points: DistributionPoint[];
+  domain: [number, number];
+  ticks: { value: number; label: string }[];
+  model: { x: number; label: string };
+  market: { x: number; label: string } | null;
+  cover: { side: Side; team: string; text: string; pick: boolean } | null;
+  split: { parts: SplitPart[] } | null;
+  caption: string;
+  plain: string;
+  math: string;
+};
+
+/** Whole percents of `values` (summing to about 1) that add to exactly 100 (largest remainder). */
+function wholePercents(values: number[]): number[] {
+  const scaled = values.map((v) => v * 100);
+  const floors = scaled.map(Math.floor);
+  let left = 100 - floors.reduce((a, b) => a + b, 0);
+  const order = scaled.map((v, i) => ({ i, rest: v - floors[i] })).sort((a, b) => b.rest - a.rest);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    floors[i] += 1;
+    left -= 1;
+  }
+  return floors;
+}
+
+export function distributionView(game: Game): DistributionView | null {
+  const { model, distribution: dist } = game;
+  if (model === null || dist === null) return null;
+  const names = abbrs(game);
+  const out = dist.outcomes;
+  const positive: Side = out ? out.favorite : dist.center >= 0 ? "home" : "away";
+  const negative = other(positive);
+  const flip = positive === "home" ? 1 : -1;
+  const centre = tidy(dist.center * flip);
+
+  const spread = out ? Math.abs(out.spread_home) : null;
+  const coverSide: Side | null = out && model.side !== null && model.cover_prob !== null ? model.side : null;
+  const covers = (x: number): boolean => {
+    if (coverSide === null || spread === null) return false;
+    return coverSide === positive ? x > spread : x < spread;
+  };
+  const points: DistributionPoint[] = dist.points
+    .map((pt) => {
+      const x = tidy(pt.margin * flip);
+      return { x, p: pt.prob, cover: covers(x) ? pt.prob : 0 };
+    })
+    .sort((a, b) => a.x - b.x);
+
+  const sd = dist.sd;
+  let lo = Math.floor((centre - 2.5 * sd) / 10) * 10;
+  let hi = Math.ceil((centre + 2.5 * sd) / 10) * 10;
+  lo = Math.min(lo, 0, spread === null ? 0 : -10);
+  hi = Math.max(hi, 0, spread === null ? 0 : Math.ceil(spread / 10) * 10);
+  // Few, wide ticks: four labels at most, so "TEX by 40" and its neighbour never touch on a phone.
+  const span = hi - lo;
+  const step = span <= 30 ? 10 : span <= 60 ? 20 : span <= 120 ? 40 : 80;
+  const ticks: { value: number; label: string }[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    ticks.push({ value: v, label: v === 0 ? "Even" : `${v > 0 ? names[positive] : names[negative]} by ${Math.abs(v)}` });
+  }
+
+  const by = byLabel(centre, names[positive], names[negative], "model");
+  const modelLabel = `Model ${by}`;
+  const sdText = formatPoints(sd);
+  const subtitle = `Where the final score could land · centred on ${by} · σ ${sdText}`;
+  const width = `About two thirds of games land within ${sdText} points of the model's number.`;
+  const market = out
+    ? { x: spread!, label: `Market ${formatSpread(out.spread_home, names.home, names.away)}` }
+    : null;
+
+  let split: DistributionView["split"] = null;
+  let cover: DistributionView["cover"] = null;
+  let caption: string;
+  let plain: string;
+  let math = `The margin (home − away) is ${
+    dist.kind === "normal" ? "Normal" : "the empirical margin distribution"
+  } with centre ${signed(dist.center, 1)} and σ ${sdText}.`;
+
+  if (out && spread !== null) {
+    const fav = out.favorite;
+    const dog = other(fav);
+    const lowestCover = Math.floor(spread) + 1;
+    const highestBetween = Math.ceil(spread) - 1;
+    const raw: { key: SplitPart["key"]; label: string; value: number }[] = [
+      { key: "underdog", label: `${nameOf(game, dog)} wins`, value: out.underdog_wins },
+      {
+        key: "between",
+        label: highestBetween < 1 ? `${names[fav]} wins, no cover` : highestBetween === 1 ? `${names[fav]} by 1` : `${names[fav]} by 1–${highestBetween}`,
+        value: out.favorite_wins_without_covering,
+      },
+      { key: "covers", label: spread === 0 ? `${names[fav]} wins` : `${names[fav]} by ${lowestCover}+`, value: out.favorite_covers },
+      { key: "push", label: `${names[fav]} by ${formatPoints(spread)}`, value: out.push },
+    ];
+    const pcts = wholePercents(raw.map((r) => r.value));
+    const covering = (key: SplitPart["key"]): boolean =>
+      coverSide === null ? false : coverSide === fav ? key === "covers" : key === "underdog" || key === "between";
+    const parts: SplitPart[] = raw
+      .map((r, i) => ({ key: r.key, label: r.label, pct: pcts[i], covering: covering(r.key) }))
+      .filter((part) => part.pct > 0 || part.key === "underdog" || part.key === "covers");
+    split = { parts };
+    const pctOf = (key: SplitPart["key"]) => parts.find((part) => part.key === key)?.pct ?? 0;
+
+    if (coverSide !== null) {
+      const n = formatCoverPct(model.cover_prob!);
+      const team = nameOf(game, coverSide);
+      cover = { side: coverSide, team, text: n, pick: model.tier !== null };
+      caption = `${team} covers in ${n} of outcomes.`;
+      const detail =
+        coverSide === dog
+          ? `It wins outright in ${pctOf("underdog")}%${
+              highestBetween >= 1 ? `, and loses by ${highestBetween} or fewer in another ${pctOf("between")}%` : ""
+            }. ${nameOf(game, fav)} has to win by ${lowestCover}+ to cover.`
+          : `It has to win by ${lowestCover}+, which happens in ${pctOf("covers")}% of outcomes. ${nameOf(game, dog)} wins outright in ${pctOf("underdog")}%.`;
+      plain = `${detail} ${width}`;
+      math += ` ${team} covers when the margin is ${coverSide === "home" ? ">" : "<"} ${signed(-out.spread_home, 1)}: P = ${n}.`;
+    } else {
+      caption = "The model has no side at this line.";
+      plain = width;
+    }
+  } else {
+    caption = "No sportsbook line yet, so there is no cover chance to show.";
+    plain = `The model's margin is ${by}. ${width}`;
+  }
+
+  return {
+    positive,
+    subtitle,
+    points,
+    domain: [lo, hi],
+    ticks,
+    model: { x: centre, label: modelLabel },
+    market,
+    cover,
+    split,
+    caption,
+    plain,
+    math,
+  };
+}
+
+// Unit matchup: each offense against the defense it faces, as percentiles.
+
+export type UnitBar = {
+  /** `TEX offense 97th`, `FUR offense not rated`. */
+  text: string;
+  /** The words either side of the value: `TEX offense`, and `97th` or `Not rated`. */
+  name: string;
+  value: string;
+  /** 0–100; null for an unrated team. */
+  pct: number | null;
+  /** The team the bar belongs to. */
+  side: Side;
+};
+
+export type UnitRow = { input: string; label: string; offense: UnitBar; defense: UnitBar };
+
+export type UnitGroup = {
+  side: Side;
+  /** `When Texas has the ball`. */
+  title: string;
+  rows: UnitRow[];
+};
+
+export type UnitsView = { groups: UnitGroup[]; plain: string; math: string };
+
+function unitBar(game: Game, unit: Game["units"][number], side: Side, role: "offense" | "defense"): UnitBar {
+  const found = unit[side];
+  const team = abbr(game[side]);
+  const name = `${team} ${role}`;
+  if (found === null) return { text: `${name} not rated`, name, value: "Not rated", pct: null, side };
+  const pct = role === "offense" ? found.offense_pct : found.defense_pct;
+  const ordinal = formatOrdinal(Math.round(pct));
+  return { text: `${name} ${ordinal}`, name, value: ordinal, pct, side };
+}
+
+export function unitsView(game: Game): UnitsView | null {
+  if (game.model === null || game.units.length === 0) return null;
+  const groups: UnitGroup[] = (["away", "home"] as const).map((side) => ({
+    side,
+    title: `When ${nameOf(game, side)} has the ball`,
+    rows: game.units.map((u) => ({
+      input: u.input,
+      label: u.label,
+      offense: unitBar(game, u, side, "offense"),
+      defense: unitBar(game, u, other(side), "defense"),
+    })),
+  }));
+
+  let widest: { gap: number; group: UnitGroup; row: UnitRow } | null = null;
+  for (const group of groups) {
+    for (const row of group.rows) {
+      if (row.offense.pct === null || row.defense.pct === null) continue;
+      const gap = row.offense.pct - row.defense.pct;
+      if (widest === null || gap > widest.gap) widest = { gap, group, row };
+    }
+  }
+  let plain: string;
+  if (widest === null) {
+    plain = "No matchup to compare: a team here isn't rated.";
+  } else if (widest.gap <= 0) {
+    plain = "Every defense here is at least as good as the offense it faces.";
+  } else {
+    const { group, row } = widest;
+    const attack = nameOf(game, group.side);
+    const defense = nameOf(game, other(group.side));
+    plain =
+      `${attack}'s ${row.label} offense (${formatOrdinal(Math.round(row.offense.pct!))} percentile) against ` +
+      `${defense}'s ${formatOrdinal(Math.round(row.defense.pct!))}-percentile defense is the widest gap on the board.`;
+  }
+  const math =
+    "Each bar is a percentile among the FBS teams rated this week: the share of them this unit is above, " +
+    "with ties counting half. 50th is average, and higher is better for offense and for defense.";
+  return { groups, plain, math };
+}
+
