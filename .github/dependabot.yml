@@ -35,6 +35,10 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # puppeteer-core must equal the copy lighthouse installs (web/lib/perf.test.ts), so the two
+      # move in one PR, majors included; first matching group wins, so this one goes first.
+      lighthouse-puppeteer:
+        patterns: [lighthouse, puppeteer-core]
       perf-minor-and-patch:
         update-types: [minor, patch]
     ignore:
