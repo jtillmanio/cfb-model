@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@auth/core": "0.41.3",
-    "lighthouse": "13.6.0",
-    "puppeteer-core": "25.19.0"
+    "lighthouse": "13.7.0",
+    "puppeteer-core": "26.0.0"
   }
 }
