@@ -1,7 +1,7 @@
 ---
 id: TASK-092
 title: Build Game Detail: drivers, margin distribution and unit matchup
-status: Review
+status: Done
 depends_on: [TASK-091]
 size: M
 model: sonnet
