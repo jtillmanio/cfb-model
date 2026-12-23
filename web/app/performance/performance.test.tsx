@@ -337,6 +337,15 @@ describe("Breakdown tables (AC-4)", () => {
     expect(tier.textContent).not.toContain("BACKTEST");
     expect(within(tier.querySelector("thead") as HTMLElement).getAllByRole("columnheader")).toHaveLength(5);
     expect(tier.querySelector("[data-row=A]")?.children).toHaveLength(5);
+    cleanup();
+
+    const { container: neither } = render(
+      <BreakdownTables tables={breakdownTables({ ...PERFORMANCE, rules: null, backtest: null })} scope="2026" />,
+    );
+    const bare = neither.querySelector("[data-breakdown=tier]") as HTMLElement;
+    expect(bare.querySelector("[data-cell=threshold], [data-cell=backtest]")).toBeNull();
+    expect(bare.textContent).not.toContain("BACKTEST");
+    expect(within(bare.querySelector("thead") as HTMLElement).getAllByRole("columnheader")).toHaveLength(5);
   });
 
   it("says a split has no picks yet instead of an empty table", () => {
