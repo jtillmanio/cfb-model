@@ -121,11 +121,14 @@ test("TASK-092 AC-1: the drivers waterfall lands on the model margin, +1.3 TEX",
   await card.scrollIntoViewIfNeeded();
   // One neutral bar per driver: Home field and three stats, each side.
   await expect(card.locator("[data-slot=driver-bar]")).toHaveCount(7);
-  await expect(card.locator("[data-slot=driver-row]").nth(2).locator("[data-slot=driver-label]")).toHaveText(
+  await expect(card.locator("[data-slot=driver-row]").first().locator("[data-slot=driver-label]")).toHaveText(
     "Texas pass offense vs Oklahoma pass defense",
   );
-  await expect(card.locator("[data-slot=driver-row]").nth(2).locator("[data-slot=driver-points]")).toHaveText("+3.8");
+  await expect(card.locator("[data-slot=driver-row]").first().locator("[data-slot=driver-points]")).toHaveText("+3.8");
   await expect(card.locator("[data-slot=driver-row]").last().locator("[data-slot=driver-running]")).toHaveText("= +1.3");
+  for (const name of ["Matchup", "Side", "Pts", "Running"]) {
+    await expect(card.locator("[data-slot=drivers-header]").getByText(name, { exact: true })).toBeVisible();
+  }
   const total = card.locator("[data-slot=driver-total]");
   await expect(total.locator("[data-slot=driver-total-value]")).toHaveText("+1.3");
   await expect(total).toContainText("Model margin");
@@ -134,7 +137,7 @@ test("TASK-092 AC-1: the drivers waterfall lands on the model margin, +1.3 TEX",
   const bars = card.locator("[data-slot=driver-bar]");
   const before = await bars.evaluateAll((els) => els.map((el) => el.getAttribute("style")));
   await page.getByRole("button", { name: /Show the math/ }).click();
-  await expect(card.locator("[data-slot=explain]")).toContainText("0.0 + 1.6 − 3.8 + 2.4 − 0.9 − 0.4 − 0.2 = −1.3");
+  await expect(card.locator("[data-slot=explain]")).toContainText("Positive helps Texas, negative helps Oklahoma: 3.8 − 2.4 − 1.6 + 0.9 + 0.4 + 0.2 + 0.0 = +1.3");
   expect(await bars.evaluateAll((els) => els.map((el) => el.getAttribute("style")))).toEqual(before);
 });
 
@@ -169,6 +172,30 @@ test("TASK-092 AC-2, AC-3, AC-4: the curve, the outcome split, the unit bars and
     if (i > 0) expect(box.left).toBeGreaterThan(boxes[i - 1].right);
   }
 
+  // TASK-096 AC-1: both sides' cover % and the axis title, inside the card and clear of each other.
+  const sides = curve.locator("[data-slot=side-label]");
+  await expect(sides).toHaveText([/OU covers\s*65%/, /TEX covers\s*35%/]);
+  const title = curve.locator("[data-slot=axis-title]");
+  await expect(title).toHaveText("Final margin · Oklahoma wins ← → Texas wins");
+  const [ou, tex] = [(await sides.first().boundingBox())!, (await sides.last().boundingBox())!];
+  const caption = (await title.boundingBox())!;
+  const frame = (await curve.boundingBox())!;
+  for (const box of [ou, tex, caption]) {
+    expect(box.x).toBeGreaterThanOrEqual(frame.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+  }
+  expect(ou.x + ou.width).toBeLessThan(tex.x);
+  // Neither the model's line nor the market's runs through a label.
+  for (const line of await curve.locator(".recharts-reference-line-line").all()) {
+    const x = (await line.boundingBox())!.x;
+    for (const box of [ou, tex]) expect(x < box.x || x > box.x + box.width).toBe(true);
+  }
+  for (let i = 0; i < (await axis.count()); i++) {
+    const tick = (await axis.nth(i).boundingBox())!;
+    expect(tick.y).toBeGreaterThanOrEqual(Math.max(ou.y + ou.height, tex.y + tex.height));
+    expect(tick.y + tick.height).toBeLessThanOrEqual(caption.y + 1);
+  }
+
   const units = page.locator("[data-slot=unit-matchup]");
   await units.scrollIntoViewIfNeeded();
   await expect(units.getByRole("img", { name: "TEX offense 97th" })).toBeVisible();
@@ -178,6 +205,9 @@ test("TASK-092 AC-2, AC-3, AC-4: the curve, the outcome split, the unit bars and
   const adjust = page.locator("[data-slot=manual-adjustment]");
   await adjust.scrollIntoViewIfNeeded();
   await expect(adjust).toContainText("Coming later");
+  await expect(adjust.getByRole("combobox", { name: "Team to adjust" })).toBeDisabled();
+  await expect(adjust.getByRole("textbox", { name: "Points to adjust" })).toBeDisabled();
+  await expect(adjust.getByRole("textbox", { name: "Reason for adjustment" })).toBeDisabled();
   await expect(adjust.getByRole("button", { name: "Apply" })).toBeDisabled();
   await expect(adjust.getByRole("button", { name: "Apply" })).toHaveAttribute("aria-disabled", "true");
 });

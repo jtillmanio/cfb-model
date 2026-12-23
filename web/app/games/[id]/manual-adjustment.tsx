@@ -34,21 +34,22 @@ export function ManualAdjustment({ home, away }: { home: string; away: string })
       >
         <label className="flex flex-col gap-1 text-caption text-muted-foreground">
           Team
-          <select disabled aria-disabled="true" tabIndex={-1} className={FIELD} defaultValue="away">
+          <select aria-label="Team to adjust" disabled aria-disabled="true" tabIndex={-1} className={FIELD} defaultValue="away">
             <option value="away">{away}</option>
             <option value="home">{home}</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-caption text-muted-foreground">
           Points
-          <input disabled aria-disabled="true" tabIndex={-1} className={FIELD} defaultValue="−4" />
+          <input aria-label="Points to adjust" disabled aria-disabled="true" tabIndex={-1} className={FIELD} defaultValue="−4" />
         </label>
         <label className="col-span-2 flex flex-col gap-1 text-caption text-muted-foreground md:col-span-1">
           Reason
-          <input disabled aria-disabled="true" tabIndex={-1} className={FIELD} defaultValue="QB out" />
+          <input aria-label="Reason for adjustment" disabled aria-disabled="true" tabIndex={-1} className={FIELD} defaultValue="QB out" />
         </label>
         <button
           type="button"
+          aria-label="Apply adjustment"
           disabled
           aria-disabled="true"
           tabIndex={-1}
