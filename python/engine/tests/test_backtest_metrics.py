@@ -287,6 +287,37 @@ def test_the_tier_breakdown_counts_add_up_to_the_games() -> None:
     assert m.TIER_BREAKDOWN not in [b.name for b in m.compute(rows, spec, {}).breakdowns]
 
 
+# TASK-095: each pick's tier, as the published summary reports it
+
+
+def test_the_tier_records_are_the_picks_graded_by_hand() -> None:
+    """Home favored by 3, so the model likes home by `pred - 3` and home covers above 3 points.
+    The edge of 2 is a pick (over `min_edge_pts`) under tier C's 2.5: it's in no tier."""
+    from engine.core.spec import ModelSpec
+
+    spec = ModelSpec.model_validate(
+        {
+            "base": "power",
+            "picks": {"min_edge_pts": 1.5, "min_prob": 0.5, "tiers": {"A": 5, "B": 3.5, "C": 2.5}},
+        }
+    )
+    # (edge, final margin): 10 covers, 0 doesn't, 3 pushes.
+    cases = [(6, 10), (5, 0), (8, 10), (4, 3), (3.5, 10), (3, 0), (2, 10)]
+    rows = [
+        {**plain_row(str(i), 3.0 + edge, margin), "spread_home": -3.0}
+        for i, (edge, margin) in enumerate(cases)
+    ]
+
+    scored = m.compute(rows, spec, {})
+
+    assert scored.picks == m.Record(4, 2, 1)
+    assert [(b.label, b.record) for b in scored.pick_tiers] == [
+        ("A", m.Record(2, 1, 0)),
+        ("B", m.Record(1, 0, 1)),
+        ("C", m.Record(0, 1, 0)),
+    ]
+
+
 # TASK-038 AC-4: under `distribution: empirical` each row is graded with its own distribution.
 
 KEYED = tuple(8.0 if n == 3 else 5.0 if n == 7 else 0.0 if n == 0 else 1.0 for n in range(51))

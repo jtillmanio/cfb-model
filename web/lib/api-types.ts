@@ -390,6 +390,8 @@ export interface components {
             holdout: components["schemas"]["BacktestRunOut"] | null;
             /** Pick Buckets */
             pick_buckets: components["schemas"]["BacktestBucketOut"][];
+            /** Pick Tiers */
+            pick_tiers: components["schemas"]["BacktestTierOut"][] | null;
             validation: components["schemas"]["BacktestRunOut"];
         };
         /** BacktestRunOut */
@@ -411,6 +413,26 @@ export interface components {
             win_pct_high: number | null;
             /** Win Pct Low */
             win_pct_low: number | null;
+            /** Wins */
+            wins: number;
+        };
+        /** BacktestTierOut */
+        BacktestTierOut: {
+            /** Losses */
+            losses: number;
+            /** Picks */
+            picks: number;
+            /** Pushes */
+            pushes: number;
+            /** Roi Pct */
+            roi_pct: number | null;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "A" | "B" | "C";
+            /** Win Pct */
+            win_pct: number | null;
             /** Wins */
             wins: number;
         };
@@ -1349,6 +1371,7 @@ export interface components {
             /** First Pick At */
             first_pick_at: string | null;
             record: components["schemas"]["PerfRecordOut"] | null;
+            rules: components["schemas"]["SlateRulesOut"] | null;
             /**
              * Scope
              * @enum {string}

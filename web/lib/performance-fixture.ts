@@ -53,6 +53,7 @@ export const PERFORMANCE: Performance = {
   first_pick_at: "2026-09-05T15:00:00Z",
   break_even_pct: 52.38095238095239,
   shell: SHELL,
+  rules: { min_edge_pts: 2.5, min_prob: 0.55, tiers: { A: 5, B: 3.5, C: 2.5 } },
   record: {
     picks: 65,
     wins: 32,
@@ -119,6 +120,11 @@ export const PERFORMANCE: Performance = {
       accuracy: { games: 1900, mae: 13.0, closing_mae: 12.7 },
     },
     accuracy: { games: 10100, mae: 12.9, closing_mae: 12.6 },
+    pick_tiers: [
+      { tier: "A", picks: 241, wins: 135, losses: 105, pushes: 1, win_pct: 56.25, roi_pct: 7.4 },
+      { tier: "B", picks: 431, wins: 233, losses: 196, pushes: 2, win_pct: 54.312354, roi_pct: 3.7 },
+      { tier: "C", picks: 512, wins: 270, losses: 240, pushes: 2, win_pct: 52.941176, roi_pct: 1.1 },
+    ],
     pick_buckets: [
       { label: "2.5–3.5", picks: 512, wins: 244, losses: 225, pushes: 43, win_pct: 52.0, roi_pct: -0.7 },
       { label: "3.5–5.0", picks: 431, wins: 220, losses: 183, pushes: 28, win_pct: 54.6, roi_pct: 4.2 },

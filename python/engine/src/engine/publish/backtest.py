@@ -35,6 +35,7 @@ from engine.core.backtest_summary import (
     GateKey,
     GateStatus,
     PickBucket,
+    PickTier,
     RunRecord,
 )
 from engine.core.spec import ModelSpec
@@ -157,6 +158,9 @@ def summarize(validation: ScoredRun, holdout: ScoredRun | None = None) -> Backte
             for b in v.calibration.bins
         ),
         gates=tuple(gates),
+        pick_tiers=tuple(
+            PickTier.model_validate({"tier": b.label, **_tally(b.record)}) for b in v.pick_tiers
+        ),
     )
 
 

@@ -197,6 +197,32 @@
         }
       }
     ],
+    "pick_tiers": [
+      {
+        "label": "A",
+        "record": {
+          "wins": 16,
+          "losses": 4,
+          "pushes": 0
+        }
+      },
+      {
+        "label": "B",
+        "record": {
+          "wins": 1,
+          "losses": 1,
+          "pushes": 0
+        }
+      },
+      {
+        "label": "C",
+        "record": {
+          "wins": 0,
+          "losses": 0,
+          "pushes": 0
+        }
+      }
+    ],
     "contest": {
       "weeks": 9,
       "record": {

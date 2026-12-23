@@ -148,3 +148,22 @@ test("AC-6: at 768 there is no sideways scroll and the targets are 44px", async 
   await noSideScroll(page);
   await tapTargets(page);
 });
+
+test("TASK-095: the tier table shows each tier's threshold and backtest record", async ({ page, viewport }) => {
+  const phone = (viewport?.width ?? 0) < 768;
+  await openPerformance(page, phone ? "/performance?view=detail" : "/performance", phone ? DETAIL : SUMMARY);
+  const tier = page.locator("[data-breakdown=tier]");
+  // The seeded v1.0: thresholds 5 / 3.5 / 2.5, and its published backtest's records by tier.
+  const expected = [
+    ["A", "edge ≥ 5.0", "56.3% · 241"],
+    ["B", "edge ≥ 3.5", "54.3% · 431"],
+    ["C", "edge ≥ 2.5", "52.9% · 512"],
+  ];
+  for (const [key, threshold, record] of expected) {
+    const row = visible(tier.locator(phone ? `[data-card=${key}]` : `[data-row=${key}]`));
+    await expect(row.locator("[data-cell=threshold]")).toHaveText(threshold);
+    await expect(row.locator("[data-cell=backtest]")).toHaveText(phone ? `BACKTEST ${record}` : record);
+  }
+  await expect(visible(tier.getByText("BACKTEST", { exact: true }))).toHaveCount(phone ? 3 : 1);
+  await noSideScroll(page);
+});

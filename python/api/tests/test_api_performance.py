@@ -232,6 +232,132 @@ def _backtest(conn: Connection, version_id: int, metrics: Any, finished_at: date
     )
 
 
+def test_the_backtest_tiers_are_the_published_records(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, db_conn: Connection
+):
+    """TASK-095: the summary's `pick_tiers`, its fractions as percentages."""
+    tiers = _get(client, make_token, monkeypatch)["backtest"]["pick_tiers"]
+    stored = db_conn.execute(text(SEEDED_V1_SUMMARY)).scalar_one()["pick_tiers"]
+
+    assert [(t["tier"], t["picks"], t["wins"], t["losses"], t["pushes"]) for t in tiers] == [
+        (t["tier"], t["picks"], t["wins"], t["losses"], t["pushes"]) for t in stored
+    ]
+    assert [t["win_pct"] for t in tiers] == pytest.approx([100 * t["win_pct"] for t in stored])
+    assert [t["roi_pct"] for t in tiers] == pytest.approx([100 * t["roi"] for t in stored])
+    assert [(t["tier"], t["picks"], round(t["win_pct"], 1)) for t in tiers] == [
+        ("A", 241, 56.2), ("B", 431, 54.3), ("C", 512, 52.9)
+    ]  # fmt: skip
+
+
+def test_a_summary_published_before_the_tier_records_has_none(db_conn: Connection):
+    version = _shown(db_conn)
+    metrics = dict(db_conn.execute(text(SEEDED_V1_SUMMARY)).scalar_one())
+    del metrics["pick_tiers"]
+    _backtest(db_conn, version, metrics, NOW - timedelta(days=30))
+
+    got = performance.load(db_conn, NOW, m.SPORT)
+
+    assert got.backtest is not None and got.backtest.pick_tiers is None
+
+
+# TASK-095 AC-1: the shown version's pick rules (D-055)
+
+
+def _stored_picks(conn: Connection) -> dict[str, Any]:
+    spec = conn.execute(text(f"SELECT spec FROM model_versions WHERE id = ({SEEDED_V1})"))
+    return spec.scalar_one()["picks"]
+
+
+@pytest.mark.parametrize("query", ["", "?scope=all", THROUGH_5])
+def test_the_rules_are_the_shown_versions_stored_ones(
+    client: TestClient,
+    make_token: MakeToken,
+    monkeypatch: pytest.MonkeyPatch,
+    db_conn: Connection,
+    query: str,
+):
+    rules = _get(client, make_token, monkeypatch, query)["rules"]
+    stored = _stored_picks(db_conn)
+
+    assert rules == {
+        "min_edge_pts": stored["min_edge_pts"],
+        "min_prob": stored["min_prob"],
+        "tiers": stored["tiers"],
+    }
+
+
+def _version_with_picks(conn: Connection, picks: dict[str, Any]) -> int:
+    """A shown version under model_rows' sport whose stored pick rules are these."""
+    m.sport(conn)
+    spec = conn.execute(text(f"SELECT spec FROM model_versions WHERE id = ({SEEDED_V1})"))
+    stored = spec.scalar_one()
+    return conn.execute(
+        text(
+            "INSERT INTO model_versions (sport_id, market, name, version, spec,"
+            " spec_schema_version, created_by, status, created_at)"
+            " VALUES (:sport, 'spread', 'perf', 'v1', CAST(:spec AS jsonb), 1, 'user',"
+            " 'production', :at) RETURNING id"
+        ),
+        {
+            "sport": m.SPORT,
+            "spec": json.dumps({**stored, "picks": {**stored["picks"], **picks}}),
+            "at": NOW - timedelta(days=60),
+        },
+    ).scalar_one()
+
+
+def test_a_version_with_other_tiers_returns_those(db_conn: Connection):
+    """No run at all: a spec that tunes no pick setting still has rules."""
+    _version_with_picks(db_conn, {"min_edge_pts": 8.0, "tiers": {"A": 11, "B": 9, "C": 6}})
+
+    rules = performance.load(db_conn, NOW, m.SPORT).rules
+
+    assert rules is not None
+    assert (rules.min_edge_pts, rules.tiers.A, rules.tiers.B, rules.tiers.C) == (8, 11, 9, 6)
+
+
+def _scheduled(
+    conn: Connection, version_id: int, choice: float, finished_at: datetime, status: str,
+    run_type: str,
+) -> None:  # fmt: skip
+    conn.execute(
+        text(
+            "INSERT INTO model_runs (model_version_id, run_type, season, season_type, week,"
+            " as_of, status, started_at, finished_at, fitted_params)"
+            " VALUES (:v, :type, :season, 'regular', 1, :at, :status, :at, :at,"
+            " CAST(:params AS jsonb))"
+        ),
+        {
+            "v": version_id,
+            "type": run_type,
+            "season": m.SEASON,
+            "at": finished_at,
+            "status": status,
+            "params": json.dumps({"choices": {"picks.tiers.A": choice}}),
+        },
+    )
+
+
+def test_a_tuned_pick_setting_is_the_newest_weekly_runs_choice(db_conn: Connection):
+    """The newest succeeded scheduled run finished by now decides: not a later adhoc, failed or
+    future one."""
+    version = _version_with_picks(
+        db_conn, {"tiers": {"A": {"tune": [5.0, 6.0, 7.0, 8.0, 9.0]}, "B": 3.5, "C": 2.5}}
+    )
+
+    assert performance.load(db_conn, NOW, m.SPORT).rules is None  # unresolved: no run
+
+    _scheduled(db_conn, version, 5.0, NOW - timedelta(days=14), "succeeded", "scheduled")
+    _scheduled(db_conn, version, 6.0, NOW - timedelta(days=7), "succeeded", "scheduled")
+    _scheduled(db_conn, version, 7.0, NOW - timedelta(days=2), "succeeded", "adhoc")
+    _scheduled(db_conn, version, 8.0, NOW - timedelta(days=1), "failed", "scheduled")
+    _scheduled(db_conn, version, 9.0, NOW + timedelta(days=1), "succeeded", "scheduled")
+
+    rules = performance.load(db_conn, NOW, m.SPORT).rules
+
+    assert rules is not None and rules.tiers.A == 6.0
+
+
 def test_no_live_field_changes_with_the_backtests_numbers(db_conn: Connection):
     """A newer summary with other numbers (the holdout's record as the validation's) changes the
     backtest object and nothing live: D-071's "never summed into live numbers"."""
@@ -417,7 +543,7 @@ def test_a_picks_side_and_conference(db_conn: Connection):
 # AC-6
 
 
-@pytest.mark.parametrize(("query", "count"), [("", 3), ("?scope=all", 2)])
+@pytest.mark.parametrize(("query", "count"), [("", 4), ("?scope=all", 3)])
 def test_performance_runs_its_queries_in_one_concurrent_wave(
     client: TestClient,
     make_token: MakeToken,

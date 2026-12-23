@@ -6,8 +6,8 @@ the lake and, if given, the same spec's holdout run, so the numbers are the repo
 parses `metrics` with it, which is why it lives in the light core (D-158): pydantic only.
 
 Win % and ROI are fractions (0.541, not 54.1); a push is in `picks` and the W-L-P but not in win %
-(D-132). The accuracy, pick buckets, calibration bins and the first five gates are the validation
-run's; the holdout run adds its record and the `holdout` gate.
+(D-132). The accuracy, pick buckets and tiers, calibration bins and the first five gates are the
+validation run's; the holdout run adds its record and the `holdout` gate.
 
 The calibration gate's thresholds live here, not in `engine.backtest.metrics` (which imports
 them), so the API reads the same rule when it quotes a failing bin (TASK-085): `quoted_bin`.
@@ -83,6 +83,12 @@ class PickBucket(Tally):
     label: str
 
 
+class PickTier(Tally):
+    """Picks by their tier under the spec's rules; a pick under tier C is in none."""
+
+    tier: Literal["A", "B", "C"]
+
+
 class CalibrationBin(_Frozen):
     """Every eligible game's displayed cover probability for the side the model likes, binned
     (D-132, D-143); pushes left out."""
@@ -129,6 +135,7 @@ class BacktestSummary(_Frozen):
     pick_buckets: tuple[PickBucket, ...]
     calibration: tuple[CalibrationBin, ...]
     gates: tuple[GateStatus, ...]
+    pick_tiers: tuple[PickTier, ...] | None = None  # None: published before the field (TASK-095)
 
     @model_validator(mode="after")
     def _consistent(self) -> BacktestSummary:
@@ -139,6 +146,9 @@ class BacktestSummary(_Frozen):
             raise ValueError(f"a gate appears twice: {keys}")
         if ("holdout" in keys) != (self.holdout is not None):
             raise ValueError("the holdout gate is there exactly when the holdout run is")
+        tiers = [t.tier for t in self.pick_tiers or ()]
+        if len(set(tiers)) != len(tiers):
+            raise ValueError(f"a tier appears twice: {tiers}")
         return self
 
     def gate(self, key: GateKey) -> GateStatus | None:

@@ -1,14 +1,14 @@
 ---
 id: TASK-095
 title: Return pick rules from /performance
-status: Ready
+status: In progress
 depends_on: [TASK-089]
-size: S
+size: M
 model: sonnet
 autonomy: attended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: ad0a693
 ---
 
 # TASK-095 — Return pick rules from /performance
@@ -28,8 +28,8 @@ The Performance screen's tier table shows each tier's edge threshold ("edge ≥ 
 ## Acceptance criteria
 
 - [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `GET /api/py/performance` returns the live model version's tier thresholds in a `rules` object, read from the version's stored rules and not constants in the endpoint (pytest asserts the values equal the stored ones).
-- [ ] AC-2: The tier table shows "edge ≥ <threshold>" under each tier letter, and a BACKTEST column with each tier's record and pick count from `backtest.pick_buckets`, both through `format.ts`, at 390 and 1440 px.
-- [ ] AC-3: With `rules` missing or `backtest` null, the table is drawn as it is today, with no empty column.
+- [ ] AC-2: The tier table shows "edge ≥ <threshold>" under each tier letter, and a BACKTEST column with each tier's record and pick count from `backtest.pick_tiers`, both through `format.ts`, at 390 and 1440 px.
+- [ ] AC-3: With `rules` missing, no threshold is drawn; with `backtest` or its `pick_tiers` null, no BACKTEST column is drawn (never an empty column). With both missing, the table is drawn as before this task. (Reworded with the owner 2026-12-23: each addition shows on its own.)
 - [ ] AC-4: Still one API call per page; tokens only (`tokens-only.test.ts`); no hard-coded threshold in `web/` (a test scans for the tier edge values).
 
 ## Out of scope
@@ -53,9 +53,47 @@ The Performance screen's tier table shows each tier's edge threshold ("edge ≥ 
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Record how a tier's backtest record reaches the app: `pick_tiers` in the published summary, not a sum of `pick_buckets` (their ranges fit only the seeded model's tiers) → docs/decisions.md (approved at plan)
+- Publish v1.1's backtest only after this task merges: publishing the same runs again writes nothing, so an earlier summary would have no `pick_tiers` → docs/owner-checklist.md, the "Publish efficiency v1.1's backtest" item (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved by the owner 2026-12-23 (option A: publish real per-tier records, rather than adding up `pick_buckets`). The approval covers the `pick_tiers` JSON field (no migration), the AC-2 change and the two follow-ups.
+
+**Why not the buckets.** `pick_buckets` are 2.5–3.5, 3.5–5.0, 5.0–7.0 and 7.0+. They add up to tiers only for the seeded model (5.0 / 3.5 / 2.5). The live `efficiency v1.1` has tiers 11 / 9 / 6, so no bucket falls inside a tier. The backtest already gives each pick its tier (`Graded.pick.tier`), so the summary publishes those records.
+
+### Steps
+
+1. **Engine.** `core/backtest_summary.py`: a `PickTier(Tally)` with `tier: A | B | C`, and an optional `pick_tiers: tuple[PickTier, ...] | None = None` on `BacktestSummary` (None: published before the field; `summary_version` stays 1, so stored rows still parse; a tier may not appear twice). `backtest/metrics.py`: each tier's record over the picks `compute` already graded, in A, B, C order; an untiered pick is in none. `publish/backtest.py`: write them. Update the report golden file only if the new `Metrics` field shows up in it.
+2. **Seed.** `python/db/seeds/fixture/models.json`: `pick_tiers` for v1.0 and v1.1, consistent with their buckets (v1.0: A 135-105-1 on 241, B 233-196-2 on 431, C 270-240-2 on 512). Re-run `pnpm db:seed`.
+3. **API.** `api/performance.py`: `rules: SlateRulesOut | None`, from a fourth statement in the wave (4 of 6; all-time 3): the shown version's `spec` with its newest `succeeded` `scheduled` run finished by now (LEFT JOIN: a version with no run still has rules when its spec tunes no pick setting), resolved by `slate._rules` and `slate._rules_out`. `backtest.pick_tiers` (percentages 0–100), None when the summary has none. Update the module docstring, `QUERIES` and the one-wave test's counts.
+4. **Web.** `pnpm api:types`. `lib/performance.ts`: a tier row gets `threshold` (`edge ≥ 5.0`, `formatThreshold`) and `backtest` (`56.3% · 241`: `formatWinRate` and `formatCount`, as the board draws it), and the table says whether the column is drawn. `app/performance/breakdowns.tsx`: the sub-label under the tier letter, and a last column headed by the dashed BACKTEST label (D-071); below 768 the card shows the same as a labelled line. `loading.tsx`: the tier table's height, if the loaded height changes.
+5. **Docs.** `docs/03-data-model.md` › `metrics` keys: a `pick_tiers` row. `docs/model-guide.md`: the published summary includes tier records.
+
+### Files
+
+- `python/engine/src/engine/core/backtest_summary.py`, `python/engine/src/engine/backtest/metrics.py`, `python/engine/src/engine/publish/backtest.py`
+- `python/engine/tests/test_backtest_summary.py`, `python/engine/tests/test_backtest_metrics.py`, `python/engine/tests/fixtures/backtest_report_golden.json` (only if it changes)
+- `python/db/seeds/fixture/models.json`
+- `python/api/src/api/performance.py`, `python/api/tests/test_api_performance.py`
+- `web/lib/api-types.ts` (generated), `web/lib/performance.ts`, `web/lib/performance-fixture.ts`, `web/lib/performance.test.ts`
+- `web/app/performance/breakdowns.tsx`, `web/app/performance/loading.tsx`, `web/app/performance/performance.test.tsx`
+- `web/e2e/performance.spec.ts`
+- `docs/03-data-model.md`, `docs/model-guide.md`
+
+Not in "Files likely touched": the engine files, the seed, the web fixture, `loading.tsx` and the docs (option A). About 19 files, under the project's limit of 20.
+
+### Test strategy
+
+- **AC-1:** `test_api_performance.py`: `rules` equals the shown version's stored spec, read from the database in the test; a version stored with other tiers returns those; a pick setting tuned in the spec resolves from the run's `choices`, and unresolved rules are None; the wave runs 4 and 3 statements. `test_backtest_summary.py` and `test_backtest_metrics.py`: tier records match picks graded by hand, untiered picks are left out, a summary without `pick_tiers` still parses, a repeated tier is refused.
+- **AC-2:** `performance.test.ts` (texts), `performance.test.tsx` (column, dashed label, card line), `performance.spec.ts` at the phone and desktop projects (390 and 1440): A reads `edge ≥ 5.0` and `56.3% · 241`.
+- **AC-3:** `performance.test.ts` and `performance.test.tsx`: `rules` null, `backtest` null, and `pick_tiers` null each draw the table without the missing part and with no empty column.
+- **AC-4:** `performance.test.ts` scans `lib/performance.ts` and `app/performance/breakdowns.tsx` for literal tier edges (the seeded and the live ones) and is shown to flag a sample; a render with other thresholds shows those. The scan covers those two files because other files use 2.5 and 3.5 as SVG sizes. `tokens-only.test.ts` and the one-call page stay as they are.
+
+### Risks
+
+- Live picks need an edge of at least 8, so tier C's stored threshold (6.0) is below where its picks start. The screen shows the stored threshold, as This Week's legend does.
+- Publishing the same backtest runs again writes nothing, so a summary published before this merges has no `pick_tiers`, and its column stays hidden.
 
 ## Review log
 
