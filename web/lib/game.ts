@@ -81,6 +81,8 @@ export type HeaderTeam = {
   rank: number | null;
   /** `5-0`: wins and losses in that season's finals before this game (D-192). */
   record: string;
+  /** `3-2`, `3-2-1`: the same finals against the closing line, pushes only when there are any. */
+  ats: string;
   fcs: boolean;
   color: string | null;
   logoUrl: string | null;
@@ -100,12 +102,17 @@ export type HeaderView = {
   venue: string | null;
 };
 
+function atsRecord(team: GameTeam): string {
+  return formatRecord(team.ats_wins, team.ats_losses, team.ats_pushes);
+}
+
 function headerTeam(team: GameTeam): HeaderTeam {
   return {
     school: team.school,
     abbreviation: abbr(team),
     rank: team.rank,
     record: formatRecord(team.wins, team.losses),
+    ats: atsRecord(team),
     fcs: team.division !== null && team.division !== "fbs",
     color: team.color,
     logoUrl: team.logo_url,
@@ -187,6 +194,47 @@ export type PickedLine = {
   tail: string | null;
 };
 
+export type SparkDay = {
+  /** 0–1 along the sparkline, where the day's first pull sits. */
+  at: number;
+  /** `Sun`. */
+  label: string;
+  /** The newest pull's day. */
+  latest: boolean;
+};
+
+/** A day label's width as a share of the sparkline at its narrowest (a phone's market cell). */
+const DAY_LABEL = 0.16;
+
+/** One label per day at its first pull; one that would run into the label before it is skipped,
+ *  except the newest day's, which takes that label's place. The labels at the two ends sit inside
+ *  the line, the rest centred on their pull. */
+function sparkDays(pulls: number[], zone: string): SparkDay[] {
+  if (pulls.length < 2) return [];
+  const latest = dayKey(pulls.at(-1)!, zone);
+  const out: SparkDay[] = [];
+  const ends: number[] = [];
+  let previous: string | null = null;
+  for (const [i, t] of pulls.entries()) {
+    const key = dayKey(t, zone);
+    if (key === previous) continue;
+    previous = key;
+    const at = i / (pulls.length - 1);
+    const left = at < DAY_LABEL / 2 ? at : at > 1 - DAY_LABEL / 2 ? at - DAY_LABEL : at - DAY_LABEL / 2;
+    if (key === latest) {
+      // The first day's label stays: it says where the line starts.
+      while (out.length > 1 && left < ends.at(-1)!) {
+        out.pop();
+        ends.pop();
+      }
+    }
+    if (out.length > 0 && left < ends.at(-1)!) continue;
+    ends.push(left + DAY_LABEL);
+    out.push({ at, label: weekdayOf(t, zone), latest: key === latest });
+  }
+  return out;
+}
+
 export type EdgeView =
   | { kind: "pick"; text: string; tier: Tier; line1: string; line2: string }
   | { kind: "none"; text: string; line1: string; line2: string }
@@ -207,6 +255,8 @@ export type NumberView = {
     sub: string;
     /** Every pull from the current favourite's side (more favoured is more negative). */
     spark: number[];
+    /** The day labels under the sparkline. */
+    days: SparkDay[];
   };
   /** Null when the version made no prediction for the game. */
   model: { value: string; sub: string } | null;
@@ -410,6 +460,10 @@ export function numberView(game: Game, zone: string = GAME_ZONE): NumberView {
       hasLine: current !== null,
       sub: marketSub,
       spark,
+      days: sparkDays(
+        market.snapshots.map((s) => Date.parse(s.captured_at)),
+        zone,
+      ),
     },
     model: model === null ? null : { value: formatModelLine(model.pred_margin, names.home, names.away), sub: modelSub(game, model.pred_margin) },
     edge,
@@ -1217,3 +1271,66 @@ export function unitsView(game: Game): UnitsView | null {
   return { groups, plain, math };
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Recent form vs the spread (TASK-094): each team's last results against the closing line, as the
+// response lists them, oldest first.
+
+type FormResult = GameTeam["form"][number]["result"];
+
+export type FormMark = {
+  result: FormResult;
+  /** `Wk 4`, or `Post` for a postseason game. */
+  week: string;
+  /** The mark's accessible name: `Week 4: Covered`. */
+  label: string;
+};
+
+export type FormRow = {
+  side: Side;
+  school: string;
+  abbr: string;
+  color: string | null;
+  /** The season's record against the spread, as the header's: `3-2`. */
+  record: string;
+  /** Empty: no graded games yet. */
+  marks: FormMark[];
+};
+
+export type FormView = {
+  /** Away then home. */
+  rows: FormRow[];
+  /** `Oklahoma has covered 4 of 5, Texas 3 of 5.`; null with no marks. */
+  summary: string | null;
+};
+
+const FORM_WORDS: Record<FormResult, string> = { covered: "Covered", missed: "Missed", push: "Push" };
+
+function formMark({ season_type, week, result }: GameTeam["form"][number]): FormMark {
+  const post = season_type === "postseason";
+  return {
+    result,
+    week: post ? "Post" : `Wk ${week}`,
+    label: `${post ? "Postseason" : `Week ${week}`}: ${FORM_WORDS[result]}`,
+  };
+}
+
+export function formView(game: Game): FormView {
+  const rows: FormRow[] = (["away", "home"] as const).map((side) => {
+    const team = game[side];
+    return {
+      side,
+      school: team.school,
+      abbr: abbr(team),
+      color: team.color,
+      record: atsRecord(team),
+      marks: team.form.map(formMark),
+    };
+  });
+  const covered = (row: FormRow) => row.marks.filter((m) => m.result === "covered").length;
+  const parts = rows
+    .filter((row) => row.marks.length > 0)
+    .sort((a, b) => covered(b) - covered(a))
+    .map((row, i) => `${row.school}${i === 0 ? " has covered" : ""} ${covered(row)} of ${row.marks.length}`);
+  return { rows, summary: parts.length > 0 ? `${parts.join(", ")}.` : null };
+}

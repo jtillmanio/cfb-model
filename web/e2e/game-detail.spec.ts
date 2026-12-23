@@ -65,6 +65,44 @@ test("AC-1: the header names both teams with rank and record, kickoff and venue"
   await expect(header.locator("[data-slot=game-when]")).toContainText("Cotton Bowl, Dallas · neutral site");
 });
 
+test("TASK-094 AC-2, AC-3: ATS beside W-L in the header, and Recent form vs the spread", async ({ page }) => {
+  await openGame(page, "Furman", "Clemson");
+  const records = page.locator("header[data-slot=game-header] [data-slot=team-record]");
+  await expect(records).toHaveText(["FCS", "4-0 · 3-1 ATS"]);
+
+  const card = page.locator("[data-slot=recent-form]");
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.getByRole("heading", { name: "Recent form vs the spread" })).toBeVisible();
+  const rows = card.locator("[data-slot=form-row]");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("No games against the spread yet");
+  const marks = rows.last().getByRole("img");
+  await expect(marks).toHaveText(["Wk 2", "Wk 3", "Wk 4", "Wk 5"]);
+  await expect(rows.last().locator("[data-slot=form-record]")).toHaveText("3-1 ATS");
+  // Below Line movement.
+  const line = (await page.locator("[data-slot=line-movement]").boundingBox())!;
+  expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(line.y + line.height);
+  // In the one column the Mobile board puts it after Unit matchup.
+  if (page.viewportSize()!.width < 1024) {
+    const units = (await page.locator("[data-slot=unit-matchup]").boundingBox())!;
+    expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(units.y + units.height);
+  }
+});
+
+test("TASK-094: Texas vs Oklahoma has no earlier games, and the sparkline names its days", async ({ page }) => {
+  await openGame(page, "Texas", "Oklahoma");
+  const records = page.locator("header[data-slot=game-header] [data-slot=team-record]");
+  await expect(records).toHaveText(["0-0 · 0-0 ATS", "0-0 · 0-0 ATS"]);
+  await expect(page.locator("[data-slot=recent-form]").getByText("No games against the spread yet")).toHaveCount(2);
+  await expect(cell(page, "market").locator("[data-slot=spark-days] span")).toHaveText([
+    "Sun",
+    "Mon",
+    "Tue",
+    "Thu",
+    "Sat",
+  ]);
+});
+
 test("AC-2: Line movement steps through all five pulls with kickoff and the pick marked", async ({ page }) => {
   await openGame(page, "Texas", "Oklahoma");
   const card = page.locator("[data-slot=line-movement]");

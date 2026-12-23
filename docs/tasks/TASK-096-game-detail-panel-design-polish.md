@@ -30,6 +30,7 @@ The drivers, projected-margin and unit-matchup panels carry the details the Game
   - The disabled adjustment's select and inputs have no `aria-label` of their own (the group has one).
   - The Σ Show the math text reads "…= −1.3 (home − away)" beside a headline of "TEX +1.3", which reads confusingly.
 - Open question for the plan: which of these does the owner want, given that the seeded API serves only three unit inputs and no explosiveness? A deviation the API can't feed is a question for the API, not for the panel.
+- *From TASK-094 (PR #221), ui-verifier:* on `next dev`, a page opened at `http://127.0.0.1:{port}` (kit.json `ui.baseUrl`) never hydrated, so its charts and toggles were dead; `http://localhost:{port}` on the same server worked. Verify at `localhost`.
 
 ## Acceptance criteria
 

@@ -85,7 +85,11 @@ export const TEX_OU: Game = {
     conference: "SEC",
     rank: 2,
     wins: 0,
-    losses: 0
+    losses: 0,
+    ats_wins: 0,
+    ats_losses: 0,
+    ats_pushes: 0,
+    form: []
   },
   home: {
     id: 4,
@@ -97,7 +101,11 @@ export const TEX_OU: Game = {
     conference: "SEC",
     rank: 4,
     wins: 0,
-    losses: 0
+    losses: 0,
+    ats_wins: 0,
+    ats_losses: 0,
+    ats_pushes: 0,
+    form: []
   },
   away_points: null,
   home_points: null,
@@ -356,7 +364,14 @@ export const PUR_OSU: Game = {
     conference: "Big Ten",
     rank: 64,
     wins: 1,
-    losses: 1
+    losses: 1,
+    ats_wins: 0,
+    ats_losses: 2,
+    ats_pushes: 0,
+    form: [
+      { season_type: "regular", week: 1, result: "missed" },
+      { season_type: "regular", week: 4, result: "missed" },
+    ]
   },
   home: {
     id: 1,
@@ -368,7 +383,11 @@ export const PUR_OSU: Game = {
     conference: "Big Ten",
     rank: 1,
     wins: 0,
-    losses: 0
+    losses: 0,
+    ats_wins: 0,
+    ats_losses: 0,
+    ats_pushes: 0,
+    form: []
   },
   away_points: 3,
   home_points: 24,
@@ -537,7 +556,13 @@ export const UNLV_BSU: Game = {
     conference: "Mountain West",
     rank: 49,
     wins: 0,
-    losses: 1
+    losses: 1,
+    ats_wins: 0,
+    ats_losses: 1,
+    ats_pushes: 0,
+    form: [
+      { season_type: "regular", week: 3, result: "missed" },
+    ]
   },
   home: {
     id: 21,
@@ -549,7 +574,13 @@ export const UNLV_BSU: Game = {
     conference: "Pac-12",
     rank: 18,
     wins: 0,
-    losses: 1
+    losses: 1,
+    ats_wins: 0,
+    ats_losses: 1,
+    ats_pushes: 0,
+    form: [
+      { season_type: "regular", week: 4, result: "missed" },
+    ]
   },
   away_points: 24,
   home_points: 31,
@@ -694,7 +725,11 @@ export const FUR_CLEM: Game = {
     conference: "SoCon",
     rank: null,
     wins: 0,
-    losses: 0
+    losses: 0,
+    ats_wins: 0,
+    ats_losses: 0,
+    ats_pushes: 0,
+    form: []
   },
   home: {
     id: 25,
@@ -706,7 +741,16 @@ export const FUR_CLEM: Game = {
     conference: "ACC",
     rank: 12,
     wins: 4,
-    losses: 0
+    losses: 0,
+    ats_wins: 3,
+    ats_losses: 1,
+    ats_pushes: 0,
+    form: [
+      { season_type: "regular", week: 2, result: "covered" },
+      { season_type: "regular", week: 3, result: "covered" },
+      { season_type: "regular", week: 4, result: "covered" },
+      { season_type: "regular", week: 5, result: "missed" },
+    ]
   },
   away_points: null,
   home_points: null,
@@ -820,7 +864,14 @@ export const MICH_NW: Game = {
     conference: "Big Ten",
     rank: 11,
     wins: 1,
-    losses: 1
+    losses: 1,
+    ats_wins: 0,
+    ats_losses: 2,
+    ats_pushes: 0,
+    form: [
+      { season_type: "regular", week: 3, result: "missed" },
+      { season_type: "regular", week: 5, result: "missed" },
+    ]
   },
   home: {
     id: 27,
@@ -832,7 +883,11 @@ export const MICH_NW: Game = {
     conference: "Big Ten",
     rank: 45,
     wins: 0,
-    losses: 0
+    losses: 0,
+    ats_wins: 0,
+    ats_losses: 0,
+    ats_pushes: 0,
+    form: []
   },
   away_points: null,
   home_points: null,
@@ -977,7 +1032,16 @@ export const NCST_MSU: Game = {
     conference: "ACC",
     rank: 66,
     wins: 3,
-    losses: 1
+    losses: 1,
+    ats_wins: 2,
+    ats_losses: 2,
+    ats_pushes: 0,
+    form: [
+      { season_type: "regular", week: 1, result: "missed" },
+      { season_type: "regular", week: 3, result: "missed" },
+      { season_type: "regular", week: 4, result: "covered" },
+      { season_type: "regular", week: 5, result: "covered" },
+    ]
   },
   home: {
     id: 65,
@@ -989,7 +1053,11 @@ export const NCST_MSU: Game = {
     conference: "Big Ten",
     rank: 113,
     wins: 0,
-    losses: 0
+    losses: 0,
+    ats_wins: 0,
+    ats_losses: 0,
+    ats_pushes: 0,
+    form: []
   },
   away_points: null,
   home_points: null,

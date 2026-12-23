@@ -8,6 +8,7 @@ fixture's rows and `engine.core` called directly, so the endpoint can't agree wi
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Callable
 from datetime import datetime
@@ -73,6 +74,8 @@ def test_texas_vs_oklahomas_number(
         assert (team["rank"], team["color"], team["division"]) == (rank, color, "fbs")
         assert "logo_url" in team
         assert (team["wins"], team["losses"]) == (0, 0)  # the design fixes no earlier games
+        assert (team["ats_wins"], team["ats_losses"], team["ats_pushes"]) == (0, 0, 0)
+        assert team["form"] == []
     assert body["kickoff_at"] == "2026-10-10T23:30:00Z"  # Sat 7:30 PM ET
     assert body["neutral_site"] is True
     assert body["venue"] == {"name": "Cotton Bowl", "city": "Dallas", "state": "TX"}
@@ -126,6 +129,121 @@ def test_each_team_carries_its_record_before_the_game(
     ).one()
     assert wins + losses > 0
     assert (uga["wins"], uga["losses"]) == (wins, losses)
+
+
+# TASK-094 AC-1: ATS records and the last five results against the closing line
+
+
+def _final(
+    conn: Connection,
+    team_id: int,
+    opponent_id: int,
+    kickoff_at: datetime,
+    week: int,
+    *,
+    at_home: bool,
+    score: tuple[int, int],
+    line: float | None,
+    season: int = 2026,
+) -> int:
+    """A final of the team's; `score` is (team, opponent), `line` is from the team's side."""
+    home, away = (team_id, opponent_id) if at_home else (opponent_id, team_id)
+    points = score if at_home else score[::-1]
+    game_id = conn.execute(
+        text(
+            "INSERT INTO games (sport_id, source, source_id, season, week, season_type, game_date,"
+            " kickoff_at, neutral_site, conference_game, home_team_id, away_team_id, home_points,"
+            " away_points, status) VALUES ('cfb', 'pytest', :sid, :season, :week, 'regular', :d,"
+            " :k, false, false, :h, :a, :hp, :ap, 'final') RETURNING id"
+        ),
+        {
+            "sid": f"ats-{team_id}-{kickoff_at.isoformat()}",
+            "season": season,
+            "week": week,
+            "d": kickoff_at.date().isoformat(),
+            "k": kickoff_at,
+            "h": home,
+            "a": away,
+            "hp": points[0],
+            "ap": points[1],
+        },
+    ).scalar_one()
+    if line is not None:
+        m.line(conn, game_id, m.book(conn), None, line if at_home else -line, kind="closing")
+    return game_id
+
+
+def test_each_team_carries_its_ats_record_and_last_five_before_the_game(db_conn: Connection):
+    """Texas: six graded finals, a push among them, a final with no line (no result), and a game
+    kicking off after this one, which is never counted (hard rule 4). Oklahoma: a cover as the
+    road underdog. Last season's game belongs to neither."""
+    game_id = _id(db_conn, "2026-w6-tex-ou")
+    now = datetime.fromisoformat(SLATE_NOW)
+    before = game.load(db_conn, game_id, now)
+    assert before is not None
+    texas, oklahoma = before.away.id, before.home.id
+    other = db_conn.execute(
+        text("SELECT id FROM teams WHERE source = 'fixture' AND source_id = 'uga'")
+    ).scalar_one()
+
+    # (kickoff, week, at home, (Texas, opponent), Texas' line), oldest first
+    texas_games: list[tuple[datetime, int, bool, tuple[int, int], float | None]] = [
+        (m.utc(2026, 8, 29, 16), 0, True, (20, 17), -7.0),  # missed
+        (m.utc(2026, 9, 5, 16), 1, True, (30, 20), -7.0),  # covered
+        (m.utc(2026, 9, 12, 16), 2, False, (27, 20), -3.0),  # covered on the road
+        (m.utc(2026, 9, 19, 16), 3, False, (10, 24), 7.0),  # missed
+        (m.utc(2026, 9, 26, 16), 4, True, (24, 21), -3.0),  # push
+        (m.utc(2026, 9, 30, 16), 4, True, (40, 10), None),  # no line: no result
+        (m.utc(2026, 10, 3, 16), 5, False, (17, 20), 6.5),  # covered in a loss
+    ]
+    # Inserted newest first: the order must come from the kickoffs.
+    for kickoff, week, at_home, score, line in reversed(texas_games):
+        final = _final(
+            db_conn, texas, other, kickoff, week, at_home=at_home, score=score, line=line
+        )
+        if week == 1:
+            # The current line (this snapshot) would grade week 1 a miss; the close says covered.
+            m.line(db_conn, final, m.book(db_conn), m.utc(2026, 9, 4, 16), -13.5)
+    _final(
+        db_conn, texas, other, m.utc(2026, 10, 11, 16), 6,
+        at_home=True, score=(50, 0), line=-3.0,
+    )  # fmt: skip
+    _final(
+        db_conn, texas, other, m.utc(2025, 10, 4, 16), 5,
+        at_home=True, score=(50, 0), line=-3.0, season=2025,
+    )  # fmt: skip
+    _final(
+        db_conn, oklahoma, other, m.utc(2026, 9, 12, 20), 2,
+        at_home=False, score=(21, 24), line=3.5,
+    )  # fmt: skip
+
+    after = game.load(db_conn, game_id, now)
+    assert after is not None
+    tex, ou = after.away, after.home
+    assert (tex.wins, tex.losses) == (5, 2)
+    assert (tex.ats_wins, tex.ats_losses, tex.ats_pushes) == (3, 2, 1)
+    assert [(f.season_type, f.week, f.result) for f in tex.form] == [
+        ("regular", 1, "covered"),
+        ("regular", 2, "covered"),
+        ("regular", 3, "missed"),
+        ("regular", 4, "push"),
+        ("regular", 5, "covered"),
+    ]
+    assert (ou.ats_wins, ou.ats_losses, ou.ats_pushes) == (1, 0, 0)
+    assert [(f.week, f.result) for f in ou.form] == [(2, "covered")]
+
+
+def test_clemsons_ats_record_and_form_from_the_seed(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, db_conn: Connection
+):
+    body = _get(client, make_token, monkeypatch, _id(db_conn, "2026-w6-fur-clem"))
+    clemson = body["home"]
+    assert (clemson["wins"], clemson["losses"]) == (4, 0)
+    assert (clemson["ats_wins"], clemson["ats_losses"], clemson["ats_pushes"]) == (3, 1, 0)
+    assert [f["week"] for f in clemson["form"]] == [2, 3, 4, 5]
+    assert [f["result"] for f in clemson["form"]] == [
+        "covered", "covered", "covered", "missed",
+    ]  # fmt: skip
 
 
 # AC-2
@@ -557,6 +675,36 @@ def test_the_records_are_read_for_the_games_season_alone(db_conn: Connection):
     conds = _conds(m.scans(_plan(db_conn, "game"), "games"))
     records = [c for c in conds if "season = g.season" in c]
     assert len(records) == 2, conds
+
+
+def test_each_final_is_graded_from_its_own_game_market(db_conn: Connection):
+    """`game_market` is read per game (D-188): every `games` scan inside it has an index condition
+    on `id`. Nested loops are priced out, so the plan holds on any table statistics: a flattened
+    join would show as a merge or hash join over every game."""
+    db_conn.execute(text("SET LOCAL enable_nestloop = off"))
+    plan = _plan(db_conn, "game")
+
+    # game_market's laterals read line_snapshots by the alias of its own `games` scan.
+    aliases = {
+        match.group(1)
+        for scan in m.scans(plan, "line_snapshots")
+        for match in [re.search(r"game_id = (\w+)\.id", _cond(scan))]
+        if match
+    }
+    assert aliases, "the game plan reads no game_market"
+    for alias in aliases:
+        games = [s for s in m.scans(plan, "games") if s["Alias"] == alias]
+        assert games, alias
+        for node in games:
+            assert node["Node Type"] != "Seq Scan", node
+            assert re.search(r"\bid = ", _cond(node)), node
+
+
+def _cond(node: dict[str, Any]) -> str:
+    """A scan's index condition, or its bitmap's: the bitmap index scan below holds it."""
+    own = node.get("Index Cond") or node.get("Recheck Cond") or ""
+    below = " ".join(_cond(child) for child in node.get("Plans", []))
+    return f"{own} {below}".strip()
 
 
 def test_the_ranks_and_units_are_read_for_the_week_alone(db_conn: Connection):

@@ -5,6 +5,7 @@ import {
   distributionView,
   driversView,
   explainer,
+  formView,
   type Game,
   gameTitle,
   gapView,
@@ -52,6 +53,13 @@ describe("headerView", () => {
     expect(headerView(FUR_CLEM).venue).toBeNull();
   });
 
+  it("TASK-094 AC-2: each team's ATS record beside its W-L, pushes only when there are any", () => {
+    expect(headerView(FUR_CLEM).home).toMatchObject({ record: "4-0", ats: "3-1" });
+    expect(headerView(TEX_OU).away.ats).toBe("0-0");
+    const pushed = { ...TEX_OU, away: { ...TEX_OU.away, ats_wins: 3, ats_losses: 2, ats_pushes: 1 } };
+    expect(headerView(pushed).away.ats).toBe("3-2-1");
+  });
+
   it("a TBA kickoff keeps the game's date", () => {
     expect(headerView({ ...TEX_OU, kickoff_at: null }).kickoff).toBe("Sat 10/10 · TBA");
   });
@@ -67,6 +75,7 @@ describe("numberView (AC-1): Texas vs Oklahoma before kickoff", () => {
       hasLine: true,
       sub: "Opened TEX −7",
       spark: [-7, -6.5, -6.5, -6, -6.5],
+      days: expect.any(Array),
     });
   });
 
@@ -480,3 +489,86 @@ describe("panelsShown (AC-5)", () => {
   });
 });
 
+
+describe("formView (TASK-094 AC-3): Recent form vs the spread", () => {
+  it("away then home, each mark labelled by week, oldest first", () => {
+    const view = formView(FUR_CLEM);
+    expect(view.rows.map((r) => [r.abbr, r.record, r.marks.length])).toEqual([
+      ["FUR", "0-0", 0],
+      ["CLEM", "3-1", 4],
+    ]);
+    expect(view.rows[1].marks.map((m) => [m.week, m.result, m.label])).toEqual([
+      ["Wk 2", "covered", "Week 2: Covered"],
+      ["Wk 3", "covered", "Week 3: Covered"],
+      ["Wk 4", "covered", "Week 4: Covered"],
+      ["Wk 5", "missed", "Week 5: Missed"],
+    ]);
+    expect(view.summary).toBe("Clemson has covered 3 of 4.");
+  });
+
+  it("a push and a postseason game read as such; the team that covered more is named first", () => {
+    const view = formView({
+      ...TEX_OU,
+      away: { ...TEX_OU.away, form: [{ season_type: "regular", week: 4, result: "push" }] },
+      home: { ...TEX_OU.home, form: [{ season_type: "postseason", week: 1, result: "covered" }] },
+    });
+    expect(view.rows[0].marks[0]).toMatchObject({ week: "Wk 4", label: "Week 4: Push" });
+    expect(view.rows[1].marks[0]).toMatchObject({ week: "Post", label: "Postseason: Covered" });
+    expect(view.summary).toBe("Oklahoma has covered 1 of 1, Texas 0 of 1.");
+  });
+
+  it("no graded games on either side: no summary", () => {
+    expect(formView(TEX_OU).summary).toBeNull();
+  });
+});
+
+describe("the Market sparkline's day labels", () => {
+  it("one per day at its first pull, placed by the pull's position", () => {
+    expect(numberView(TEX_OU).market.days).toEqual([
+      { at: 0, label: "Sun", latest: false },
+      { at: 0.25, label: "Mon", latest: false },
+      { at: 0.5, label: "Tue", latest: false },
+      { at: 0.75, label: "Thu", latest: false },
+      { at: 1, label: "Sat", latest: true },
+    ]);
+  });
+
+  it("a label that would run into the one before it is skipped", () => {
+    const days = numberView(NCST_MSU).market.days;
+    expect(days.length).toBeGreaterThan(1);
+    for (const [i, day] of days.entries()) {
+      if (i > 0) expect(day.at - days[i - 1].at).toBeGreaterThanOrEqual(0.16);
+    }
+    expect(days.at(-1)?.latest).toBe(true);
+    const crowded = numberView({
+      ...TEX_OU,
+      market: {
+        ...TEX_OU.market,
+        snapshots: Array.from({ length: 12 }, (_, i) => ({
+          captured_at: `2026-10-${String(i < 6 ? 4 : i - 1).padStart(2, "0")}T1${i < 6 ? i : 0}:00:00Z`,
+          spread_home: 7,
+        })),
+      },
+    }).market.days;
+    // Sun at 0; Mon's first pull at 6/11 is clear of it; Tue (7/11) would touch Mon's label.
+    expect(crowded.map((d) => d.label).slice(0, 2)).toEqual(["Sun", "Mon"]);
+    expect(crowded.map((d) => d.label)).not.toContain("Tue");
+  });
+
+  it("the newest day's label clears every label it would run into, not just the last", () => {
+    // Sun, Mon, Tue and Wed first pulled at 0, .73, .9 and .93 of the line.
+    const days = numberView({
+      ...TEX_OU,
+      market: {
+        ...TEX_OU.market,
+        snapshots: Array.from({ length: 101 }, (_, i) => ({
+          captured_at: new Date(
+            Date.UTC(2026, 9, i < 73 ? 4 : i < 90 ? 5 : i < 93 ? 6 : 7, 16, 0, i),
+          ).toISOString(),
+          spread_home: 7,
+        })),
+      },
+    }).market.days;
+    expect(days.map((d) => d.label)).toEqual(["Sun", "Wed"]);
+  });
+});
