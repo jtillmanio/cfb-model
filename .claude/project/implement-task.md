@@ -27,6 +27,10 @@ Right after `gh pr create` (and the link commit), run `gh pr ready <n>`. Don't h
 - **Follow-up approvals are still asked.** If Phase 6's Follow-ups step has approvals (planning-doc edits), ask for them as the numbered list, just without the push question; whatever isn't approved goes to the **Owner checklist**.
 - **Still stop and ask** when something other than this prompt calls for it: a Blocked task, a failing gate the owner must fix (`ownerFix`), or a SPEC GAP.
 
+## Worktrees: build this worktree's test database
+
+In a worktree with a `.env.worktree` (worktree setup writes it, D-196), run `pnpm db:migrate:test` and `pnpm db:seed` once after `workflow.worktreeSetup`, before any check. Both write only to this worktree's own database. If setup stops with "No free test database", tell the owner which database to create (`docs/COMMANDS.md` › Worktrees); never point the worktree at another one.
+
 ## Size check limits
 
 Phase 1's size check uses this project's limits, set in `.claude/project/new-task.md` › Size limits. A task fails it at more than 20 files (not 8), or with schema and UI together.

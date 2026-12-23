@@ -37,7 +37,8 @@ Copy-Item .env.example .env.local
 ```
 Fill in `.env.local`: `CFBD_API_KEY`, the dev branch's `DATABASE_URL` (pooled) and
 `DATABASE_URL_UNPOOLED` (direct), and the test branch's `TEST_DATABASE_URL` (direct).
-It's gitignored; never commit it. Tests refuse to run if `TEST_DATABASE_URL` is unset or names
+It's gitignored; never commit it. In a git worktree, see
+[Commands › Worktrees](docs/COMMANDS.md#worktrees). Tests refuse to run if `TEST_DATABASE_URL` is unset or names
 the dev database.
 
 ### Database
