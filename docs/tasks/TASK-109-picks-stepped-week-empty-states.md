@@ -20,7 +20,7 @@ On a week stepped back to, Picks' empty states name that week instead of speakin
 ## Context
 
 - Task list: `docs/08-tasklist.md` › M7 › M7.13.
-- *From TASK-093 (feat/task-093-picks-week-stepper), at close-out:* with the week control, two states reached on an earlier week are worded for the coming week. `NoPastWeeks` (`web/app/picks/picks-page.tsx`) reads "It's Week 1. Past weeks fill in once this week's picks are graded, the morning after the last game." with "See this week's picks"; `NoPicks` is headed "No picks this week" and ends "a pick can still appear if a line moves". TASK-093 named the record strip's week box for the week on screen (`picks-record-strip.tsx` `weekName`, `page.tsx` `stepped`).
+- *From TASK-093 (PR #220), at close-out:* with the week control, two states reached on an earlier week are worded for the coming week. `NoPastWeeks` (`web/app/picks/picks-page.tsx`) reads "It's Week 1. Past weeks fill in once this week's picks are graded, the morning after the last game." with "See this week's picks"; `NoPicks` is headed "No picks this week" and ends "a pick can still appear if a line moves". TASK-093 named the record strip's week box for the week on screen (`picks-record-strip.tsx` `weekName`, `page.tsx` `stepped`).
 - Design: `design/handoff/designs/Picks Desktop.dc.html`, App States › `nopicks`; both draw the coming week only.
 
 ## Acceptance criteria
