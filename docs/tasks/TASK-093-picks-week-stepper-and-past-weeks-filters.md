@@ -72,6 +72,10 @@ Approved by the owner 2026-12-23, with the three choices below.
 5. **One conference list.** `conferenceOptions` runs once over the response's picks (this week's and past weeks'), so a chip and `Other` mean the same on both tabs. `PastRow` gains `side`/`fav`, `venue` and `conference`; `filterRows` takes any row with those fields and `tier`.
 6. **Past weeks.** The filter row above the groups (sort note "Newest week first"). With a filter on, each group lists its matching rows and ends "N of M picks match filters"; none matching shows the no-match state with Clear filters. The group header stays the whole week's record from the response.
 
+**Revision (approved by the owner at close-out, after the UI check)**
+
+7. **The week box's heading.** It read "This week" over a stepped week's figures; it is now that week's name ("Week 5"), and "This week" on the coming week. Adds `web/app/picks/picks-record-strip.tsx` and its test. The owner also approved a note in `.claude/project/ui-verifier.md`.
+
 **Choices approved**
 
 - The larger week control applies to This Week as well.

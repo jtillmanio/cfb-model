@@ -23,7 +23,7 @@ import {
   weekRows,
   weekStrip,
 } from "@/lib/picks";
-import { comingWeek, parseWeekParams, shownWeek, type SlateWeek } from "@/lib/slate";
+import { comingWeek, isShownWeek, parseWeekParams, shownWeek, type SlateWeek } from "@/lib/slate";
 
 import { PicksFiltersWeek } from "./filters-state";
 import { PicksLoading } from "./loading";
@@ -122,10 +122,13 @@ function PicksContent({ data, asked, tab }: { data: Picks; asked: SlateWeek | nu
   // What the filters belong to: they survive a tab change and clear on a new week.
   const filtersWeek = weekAsked === null ? "none" : `${weekAsked.season}-${weekAsked.season_type}-${weekAsked.week}`;
 
+  const shown = shownWeek(data);
+  const stepped = shown !== null && !isShownWeek(shown, comingWeek(data.shell));
+
   return (
     <PicksPage tabs={<PicksTabs active={tab} asked={asked} labels={labels} />}>
       <PicksFiltersWeek week={filtersWeek} />
-      <PicksRecordStrip season={season} week={week} />
+      <PicksRecordStrip season={season} week={week} weekName={stepped ? name : "This week"} />
       {tab === "best" ? (
         <BestLinesBoard
           best={data.best_lines}

@@ -503,6 +503,10 @@ test.describe("Week stepping (TASK-093)", () => {
     await expect(page.getByRole("link", { name: "Week 5 · 15" })).toHaveAttribute("aria-current", "page");
     await expect(page.locator(ROW)).toHaveCount(15);
     expect(await season.innerText()).toBe(before);
+    // The week's box is named for the week on screen.
+    const box = page.locator("[data-slot=week-record]");
+    await expect(box).toContainText("Week 5");
+    await expect(box).not.toContainText("This week");
   });
 
   test("AC-1: stepping on Past weeks keeps the tab", async ({ page }) => {
