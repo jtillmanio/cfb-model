@@ -144,7 +144,7 @@ def _final(
     score: tuple[int, int],
     line: float | None,
     season: int = 2026,
-) -> None:
+) -> int:
     """A final of the team's; `score` is (team, opponent), `line` is from the team's side."""
     home, away = (team_id, opponent_id) if at_home else (opponent_id, team_id)
     points = score if at_home else score[::-1]
@@ -169,6 +169,7 @@ def _final(
     ).scalar_one()
     if line is not None:
         m.line(conn, game_id, m.book(conn), None, line if at_home else -line, kind="closing")
+    return game_id
 
 
 def test_each_team_carries_its_ats_record_and_last_five_before_the_game(db_conn: Connection):
@@ -196,7 +197,12 @@ def test_each_team_carries_its_ats_record_and_last_five_before_the_game(db_conn:
     ]
     # Inserted newest first: the order must come from the kickoffs.
     for kickoff, week, at_home, score, line in reversed(texas_games):
-        _final(db_conn, texas, other, kickoff, week, at_home=at_home, score=score, line=line)
+        final = _final(
+            db_conn, texas, other, kickoff, week, at_home=at_home, score=score, line=line
+        )
+        if week == 1:
+            # The current line (this snapshot) would grade week 1 a miss; the close says covered.
+            m.line(db_conn, final, m.book(db_conn), m.utc(2026, 9, 4, 16), -13.5)
     _final(
         db_conn, texas, other, m.utc(2026, 10, 11, 16), 6,
         at_home=True, score=(50, 0), line=-3.0,
@@ -234,7 +240,7 @@ def test_clemsons_ats_record_and_form_from_the_seed(
     assert (clemson["wins"], clemson["losses"]) == (4, 0)
     assert (clemson["ats_wins"], clemson["ats_losses"], clemson["ats_pushes"]) == (3, 1, 0)
     assert [f["week"] for f in clemson["form"]] == [2, 3, 4, 5]
-    assert sorted(f["result"] for f in clemson["form"]) == [
+    assert [f["result"] for f in clemson["form"]] == [
         "covered", "covered", "covered", "missed",
     ]  # fmt: skip
 
