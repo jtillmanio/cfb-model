@@ -28,7 +28,10 @@
 - **Units:** each input's offense and defense in points (`team_ratings.components`, D-117) for
   both teams, and its percentile among the FBS teams the same run rated entering the week.
 - **Records:** each team's wins and losses in that season's final games that kicked off before
-  this one (computed on read, hard rule 1).
+  this one (computed on read, hard rule 1), and over the same games its record against the closing
+  consensus line (`game_market`), with its last `FORM_GAMES` of those results, oldest first. A
+  team covers when its margin plus its line is above 0 and pushes at 0; a final with no line is
+  no result, in neither the ATS record nor the form.
 """
 
 from __future__ import annotations
@@ -61,11 +64,30 @@ from .wave import Query
 Side = Literal["home", "away"]
 QUERIES = ("shell", "game", "lines", "predictions", "picks", "units")
 SPREAD_POINTS = 4.0  # σ either side of the centre the distribution's points span
+FORM_GAMES = 5  # the results Recent form draws
+# The sign of a team's margin plus its line.
+_AGAINST_LINE: dict[int, Literal["covered", "missed", "push"]] = {
+    1: "covered",
+    -1: "missed",
+    0: "push",
+}
+
+
+class GameFormOut(BaseModel):
+    """One final of the team's against its closing line."""
+
+    season_type: Literal["regular", "postseason"]
+    week: int
+    result: Literal["covered", "missed", "push"]
 
 
 class GameTeamOut(SlateTeamOut):
     wins: int  # that season's final games before this one
     losses: int
+    ats_wins: int  # those with a closing line, against it
+    ats_losses: int
+    ats_pushes: int
+    form: list[GameFormOut]  # the last `FORM_GAMES` of them, oldest first
 
 
 class GameModelOut(BaseModel):
@@ -214,23 +236,39 @@ _PREFIX = f"""
 
 
 def _record(side: str) -> str:
-    """The team's wins and losses in its season's final games that kicked off before `g`. Read
-    through the (sport_id, season, week) index: `games` has no index on its teams, so this reads
-    the season's games, a few hundred rows, and keeps its own team's."""
+    """The team's wins and losses in its season's final games that kicked off before `g`, and
+    `graded`: those with a closing line, oldest first, each with the sign of the team's margin plus
+    its line. Read through the (sport_id, season, week) index: `games` has no index on its teams,
+    so this reads the season's games, a few hundred rows, and keeps its own team's. `game_market`
+    is joined laterally, so each line is read for that game alone."""
     team = f"g.{side}_team_id"
+    cutoff = "coalesce(o.kickoff_at, (o.game_date + 1)::timestamp AT TIME ZONE 'America/New_York')"
     return f"""LEFT JOIN LATERAL (
         SELECT
             count(*) FILTER (WHERE (o.home_team_id = {team}) = (o.home_points > o.away_points))
                 AS wins,
             count(*) FILTER (WHERE (o.home_team_id = {team}) = (o.home_points < o.away_points))
-                AS losses
+                AS losses,
+            json_agg(
+                json_build_object(
+                    'season_type', o.season_type,
+                    'week', o.week,
+                    'sign', sign(
+                        (o.home_points - o.away_points + om.closing_spread_home)
+                        * CASE WHEN o.home_team_id = {team} THEN 1 ELSE -1 END
+                    )
+                )
+                ORDER BY {cutoff}, o.id
+            ) FILTER (WHERE om.closing_spread_home IS NOT NULL) AS graded
         FROM games o
+        LEFT JOIN LATERAL (
+            SELECT closing_spread_home FROM game_market WHERE game_id = o.id
+        ) om ON true
         WHERE (o.home_team_id = {team} OR o.away_team_id = {team})
             AND o.sport_id = g.sport_id
             AND o.season = g.season
             AND o.status = 'final'
-            AND coalesce(o.kickoff_at,
-                (o.game_date + 1)::timestamp AT TIME ZONE 'America/New_York') < {_GAME_CUTOFF}
+            AND {cutoff} < {_GAME_CUTOFF}
     ) {side}_rec ON true"""
 
 
@@ -252,7 +290,9 @@ GAME_SQL = text(
         {slate._team_columns("home", "ht", "hs", "hr")},
         {slate._team_columns("away", "awt", "aws", "ar")},
         home_rec.wins AS home_wins, home_rec.losses AS home_losses,
+        home_rec.graded AS home_graded,
         away_rec.wins AS away_wins, away_rec.losses AS away_losses,
+        away_rec.graded AS away_graded,
         gm.opening_spread_home, gm.current_spread_home, gm.closing_spread_home,
         n.pred_margin, n.home_win_prob, n.margin_sd, n.drivers, n.model_run_id, n.fitted_params,
         v.spec
@@ -375,10 +415,21 @@ def _float(value: Any) -> float | None:
 
 
 def _team(row: Row[Any], side: str) -> GameTeamOut:
+    graded = [
+        GameFormOut(
+            season_type=g["season_type"], week=g["week"], result=_AGAINST_LINE[int(g["sign"])]
+        )
+        for g in getattr(row, f"{side}_graded") or []
+    ]
+    results = [g.result for g in graded]
     return GameTeamOut(
         **slate._team(row, side).model_dump(),
         wins=getattr(row, f"{side}_wins") or 0,
         losses=getattr(row, f"{side}_losses") or 0,
+        ats_wins=results.count("covered"),
+        ats_losses=results.count("missed"),
+        ats_pushes=results.count("push"),
+        form=graded[-FORM_GAMES:],
     )
 
 

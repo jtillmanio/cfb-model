@@ -1,14 +1,14 @@
 ---
 id: TASK-094
 title: Show ATS records and Recent form vs the spread on Game Detail
-status: Ready
+status: In progress
 depends_on: [TASK-091]
 size: M
 model: sonnet
 autonomy: attended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: dbcaead
 ---
 
 # TASK-094 — Show ATS records and Recent form vs the spread on Game Detail
@@ -55,9 +55,34 @@ The Game Detail header shows each team's record against the spread beside its st
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Candidate decision: ATS and Recent form count against the closing consensus line, and a game with no line is no result; amends D-192's "no ATS record" (approved at plan) → docs/decisions.md § new D-### from `next-id.ps1`
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved by the owner 2026-12-23. Worktree `.claude/worktrees/task-094`, branch `feat/task-094-game-detail-ats-form`.
+
+**Rules settled at the gate**
+- ATS counts against the closing consensus line (`game_market.closing_spread_home`), not the line the model picked at. A final with no line counts as no result: in neither the record nor the marks. The card says so.
+- The seed is not changed. Texas and Oklahoma have no earlier games in it, so their page shows "0-0 · 0-0 ATS" and the empty state. E2e and the manual check use Furman @ Clemson (expected from the seed: Clemson 4-0 · 3-1 ATS, weeks 2 to 5).
+
+**Steps**
+1. `python/api/src/api/game.py`: extend the per-team `_record` lateral (still one lateral per team, still 6 queries) to join `game_market` and return the graded finals before this game's cutoff. `GameTeamOut` gains ATS wins, losses, pushes and the last five results (season type, week, covered / missed / push), oldest first. The cover rule is `margin + spread_home` from the team's side. Update the module docstring's Records bullet.
+2. `pnpm --dir web api:types`; then in `web/lib/game.ts` the header's ATS text (`formatRecord`, pushes only when non-zero) and `formView`; update `game-fixture.ts`.
+3. `game-header.tsx`: "5-0 · 3-2 ATS"; an FCS team still shows "FCS".
+4. New `recent-form.tsx` below Line movement in the right column (`panels.tsx`: adjustment moves down a row, the unit matchup's row span grows), also shown when the game has no prediction. One row per team, marks with an accessible name and week label, the row's ATS record, the legend, the board's "tiny sample, not a model input" note, and "No games against the spread yet". Skeleton in `loading.tsx`.
+5. `the-number.tsx`: day labels under the Market sparkline (first pull of each day, colliding labels skipped), as HTML text so the type tokens apply.
+
+**Files:** `python/api/src/api/game.py`, `python/api/tests/test_api_game.py`, `web/lib/api-types.ts` (generated), `web/lib/game.ts`, `web/lib/game.test.ts`, `web/lib/game-fixture.ts`, `web/app/games/[id]/game-header.tsx`, `web/app/games/[id]/recent-form.tsx` (new), `web/app/games/[id]/recent-form.test.tsx` (new), `web/app/games/[id]/panels.tsx`, `web/app/games/[id]/loading.tsx`, `web/app/games/[id]/the-number.tsx`, `web/e2e/game-detail.spec.ts`, `docs/decisions.md`. `page.tsx` needs no change.
+
+**Test strategy**
+- AC-1: `test_api_game.py`, with games inserted in the rolled-back transaction: exact ATS records for Texas and Oklahoma, a push, a final with no line, more than five games, order, and a later kickoff that is never counted; plus Clemson from the seed through the route. The existing `EXPLAIN` tests keep holding (no Seq Scan).
+- AC-2: `game.test.ts` (header text, pushes) and `game-detail.spec.ts` at phone and desktop.
+- AC-3: `recent-form.test.tsx` (marks, week labels, push, empty state), `game.test.ts` (`formView`), `game-detail.spec.ts`.
+- AC-4: `game-detail.spec.ts` (no horizontal scroll, 44 px targets at 390, 768 and 1440), `tokens-only.test.ts`, and the one-wave query test.
+
+**Risks**
+- The test database is shared with TASK-093, in progress in the main checkout: never run e2e in both at once.
+- `.env.local` can't be copied by Claude (deny rule); the owner copies it into the worktree.
 
 ## Review log
 

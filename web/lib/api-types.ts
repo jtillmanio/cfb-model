@@ -798,6 +798,24 @@ export interface components {
             /** Points */
             points: number;
         };
+        /**
+         * GameFormOut
+         * @description One final of the team's against its closing line.
+         */
+        GameFormOut: {
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "covered" | "missed" | "push";
+            /**
+             * Season Type
+             * @enum {string}
+             */
+            season_type: "regular" | "postseason";
+            /** Week */
+            week: number;
+        };
         /** GameMarginPointOut */
         GameMarginPointOut: {
             /** Margin */
@@ -962,12 +980,20 @@ export interface components {
         GameTeamOut: {
             /** Abbreviation */
             abbreviation: string | null;
+            /** Ats Losses */
+            ats_losses: number;
+            /** Ats Pushes */
+            ats_pushes: number;
+            /** Ats Wins */
+            ats_wins: number;
             /** Color */
             color: string | null;
             /** Conference */
             conference: string | null;
             /** Division */
             division: string | null;
+            /** Form */
+            form: components["schemas"]["GameFormOut"][];
             /** Id */
             id: number;
             /** Logo Url */

@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { CoverPercent, UncalibratedBadge } from "@/components/cover-percent";
 import { sparklinePoints } from "@/components/sparkline";
 import { TierBadge } from "@/components/tier-badge";
-import type { Explainer, GapView, NumberView } from "@/lib/game";
+import type { Explainer, GapView, NumberView, SparkDay } from "@/lib/game";
 import { cn } from "@/lib/utils";
 
 // The Number (S-03; Game Detail Desktop / Mobile boards, Game Detail States, Pass C1 C3a–h): the
@@ -29,8 +29,9 @@ function Label({ children }: { children: ReactNode }) {
   return <span className="text-caption text-muted-foreground">{children}</span>;
 }
 
-/** The market's pulls as a small line, the newest dot filled (decorative: the numbers say it). */
-function MarketSpark({ values }: { values: number[] }) {
+/** The market's pulls as a small line, the newest dot filled, with the days under it
+ *  (decorative: the numbers say it). */
+function MarketSpark({ values, days }: { values: number[]; days: SparkDay[] }) {
   if (values.length < 2) return null;
   const width = 200;
   const height = 36;
@@ -39,21 +40,33 @@ function MarketSpark({ values }: { values: number[] }) {
     .map((p) => p.split(",").map(Number));
   const last = pts.at(-1)!;
   return (
-    <svg
-      aria-hidden="true"
-      data-slot="market-spark"
-      viewBox={`0 0 ${width} ${height}`}
-      className="mt-1.5 h-auto w-full max-w-50 overflow-visible"
-    >
-      <polyline
-        points={sparklinePoints(values, width, height)}
-        className="fill-none stroke-muted-foreground"
-        strokeWidth={1.5}
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle cx={last.at(0)} cy={last.at(1)} r={3.5} className="fill-foreground" />
-    </svg>
+    <div aria-hidden="true" className="mt-1.5 flex w-full max-w-50 flex-col gap-1">
+      <svg data-slot="market-spark" viewBox={`0 0 ${width} ${height}`} className="h-auto w-full overflow-visible">
+        <polyline
+          points={sparklinePoints(values, width, height)}
+          className="fill-none stroke-muted-foreground"
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        <circle cx={last.at(0)} cy={last.at(1)} r={3.5} className="fill-foreground" />
+      </svg>
+      <div data-slot="spark-days" className="relative h-4 text-caption text-muted-foreground">
+        {days.map((day) => (
+          <span
+            key={day.at}
+            className={cn(
+              "absolute top-0 whitespace-nowrap",
+              day.at < 0.09 ? "" : day.at > 0.91 ? "-translate-x-full" : "-translate-x-1/2",
+              day.latest && "font-semibold text-foreground",
+            )}
+            style={{ left: `${day.at * 100}%` }}
+          >
+            {day.label}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -182,7 +195,7 @@ export function TheNumber({
           <Label>
             <span data-slot="market-sub">{market.sub}</span>
           </Label>
-          <MarketSpark values={market.spark} />
+          <MarketSpark values={market.spark} days={market.days} />
         </Cell>
 
         <Cell slot="model" className="order-3 border-b lg:order-2 lg:border-r lg:border-b-0">

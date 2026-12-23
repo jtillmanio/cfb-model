@@ -1,18 +1,20 @@
-import { type Game, distributionView, driversView, lineChart, panelsShown, unitsView } from "@/lib/game";
+import { type Game, distributionView, driversView, formView, lineChart, panelsShown, unitsView } from "@/lib/game";
 
 import { Drivers } from "./drivers";
 import { LineMovement } from "./line-movement";
 import { ManualAdjustment } from "./manual-adjustment";
 import { MarginDistribution } from "./margin-distribution";
+import { RecentForm } from "./recent-form";
 import { UnitMatchup } from "./unit-matchup";
 
 // What sits under The Number (S-03; Game Detail boards): below lg one column (drivers, the margin
-// distribution, line movement, the unit matchup, the adjustment control), from lg two with the
-// drivers and the unit matchup on the left and the curve, line movement and the adjustment on the
-// right. A live or final game shows the pregame prediction's panels (TASK-090 serves it, frozen at
+// distribution, line movement, recent form, the unit matchup, the adjustment control), from lg two
+// with the drivers and the unit matchup on the left and the curve, line movement, recent form and
+// the adjustment on the right. A live or final game shows the pregame prediction's panels (TASK-090 serves it, frozen at
 // kickoff); a game with a prediction and no line draws the curve with no market line or cover split;
 // a game with no prediction shows none of the three (the boards draw only the header and The Number
-// for these states, so the rules are the owner's, confirmed at TASK-092's plan gate).
+// for these states, so the rules are the owner's, confirmed at TASK-092's plan gate). Recent form
+// (TASK-094) is not from the prediction, so every game has it.
 
 function Empty({ id, title, children }: { id: string; title: string; children: string }) {
   return (
@@ -56,13 +58,16 @@ export function GamePanels({ game }: { game: Game }) {
       <div className="lg:col-start-2 lg:row-start-2">
         <LineMovement view={lineChart(game)} />
       </div>
+      <div className="lg:col-start-2 lg:row-start-3">
+        <RecentForm view={formView(game)} />
+      </div>
       {units && (
-        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-2">
+        <div className="lg:col-start-1 lg:row-span-3 lg:row-start-2">
           <UnitMatchup view={units} colors={colors} />
         </div>
       )}
       {shown && (
-        <div className="lg:col-start-2 lg:row-start-3">
+        <div className="lg:col-start-2 lg:row-start-4">
           <ManualAdjustment home={game.home.school} away={game.away.school} />
         </div>
       )}

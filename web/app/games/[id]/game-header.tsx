@@ -9,10 +9,10 @@ import { cn } from "@/lib/utils";
 
 // Game Detail's frame and header (S-03; Game Detail Desktop / Mobile boards, TASK-091). The loaded
 // page, loading.tsx and not-found.tsx share the frame, so the skeleton sits where the page will.
-// The header carries the teams with each one's model rank and W-L before the game (D-192), the
-// kickoff in ET and the venue; `actions` holds the Plain English / Show the math switch (TASK-092)
-// when the game has a prediction to explain. ATS records, the weather line and the star are later
-// work (TASK-091 Follow-ups, TASK-094).
+// The header carries the teams with each one's model rank, W-L and record against the spread
+// before the game (D-192, TASK-094), the kickoff in ET and the venue; `actions` holds the Plain English / Show the math switch (TASK-092)
+// when the game has a prediction to explain. The weather line and the star are later work
+// (TASK-091 Follow-ups).
 
 /** The page's column: the breadcrumb back to This Week, then the content. */
 export function GameFrame({ title, children }: { title: string; children: ReactNode }) {
@@ -63,7 +63,7 @@ function Team({ team, align }: { team: HeaderTeam; align: "start" | "end" }) {
           </span>
         </span>
         <span data-slot="team-record" className="text-caption text-muted-foreground">
-          {team.fcs ? "FCS" : team.record}
+          {team.fcs ? "FCS" : `${team.record} · ${team.ats} ATS`}
         </span>
       </div>
     </div>
