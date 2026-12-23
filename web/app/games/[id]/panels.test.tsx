@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { Game } from "@/lib/game";
@@ -101,6 +101,19 @@ describe("Apply adjustment (AC-4)", () => {
     expect(apply.getAttribute("aria-disabled")).toBe("true");
     expect(apply.tabIndex).toBe(-1);
     for (const field of card.querySelectorAll("input, select")) expect((field as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("TASK-096 AC-3: every control has its own accessible name", () => {
+    const { container } = draw(TEX_OU);
+    const card = within(container.querySelector("[data-slot=manual-adjustment]") as HTMLElement);
+    const controls = [
+      card.getByRole("combobox", { name: "Team to adjust" }),
+      card.getByRole("textbox", { name: "Points to adjust" }),
+      card.getByRole("textbox", { name: "Reason for adjustment" }),
+      card.getByRole("button", { name: "Apply adjustment" }),
+    ];
+    for (const control of controls) expect(control.getAttribute("aria-label")).not.toBeNull();
+    expect(new Set(controls).size).toBe(4);
   });
 
   it("changes nothing: the page reads the same after a click on Apply", () => {

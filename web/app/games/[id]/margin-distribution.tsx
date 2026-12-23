@@ -1,6 +1,6 @@
 "use client";
 
-import { Area, AreaChart, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, ReferenceLine, usePlotArea, useXAxisScale, XAxis, YAxis } from "recharts";
 
 import { formatPercent } from "@/lib/format";
 import type { DistributionView } from "@/lib/game";
@@ -11,7 +11,8 @@ import { Explain } from "./math-mode";
 // Projected margin (F-05; Game Detail boards, Charts › distribution curve; D-006, D-139): where
 // the final score could land, as the response's curve (whole-number margins, centred on the margin
 // The Number reads its cover % from), with the model's centre and the market's line marked and the
-// area where the model's side covers shaded. Under it a bar splits the outcomes three ways from the
+// area where the model's side covers shaded, each side of the market line labelled with its chance
+// to cover and the axis titled with who wins each way. Under it a bar splits the outcomes three ways from the
 // favourite's side. The UI draws what the API sent: the curve, the split and the cover % are never
 // computed here. The axis is positive for the market favourite (the model's when there is no line).
 //
@@ -19,7 +20,11 @@ import { Explain } from "./math-mode";
 // `role="img"` with that text as its label, and Recharts' keyboard layer is off. Colours are design
 // tokens (`var(--…)`), never literals (hard rule 7).
 
-const HEIGHT = 236;
+/** The chart's share of its 236px box; the axis title takes the rest. */
+const HEIGHT = 218;
+/** A side label's width per character at caption size, and its gap from a line. */
+const CHAR = 6.5;
+const GAP = 6;
 const MARGIN = { top: 30, right: 14, bottom: 4, left: 14 };
 /** A part under this share of the bar is too narrow for its own number; the label row carries it. */
 const TINY = 8;
@@ -77,6 +82,45 @@ function EdgeTick({
       {labels.find((t) => t.value === payload?.value)?.label ?? ""}
     </text>
   );
+}
+
+/** `OU covers` over `65%` low inside the curve, each beside the market line on its own side, and past
+ *  the model's line when that one is in the way. A side with no room for its label leaves the number
+ *  to the split bar. */
+function SideLabels({ view }: { view: DistributionView }) {
+  const scale = useXAxisScale();
+  const plot = usePlotArea();
+  const { sides, model, market, cover, positive } = view;
+  const at = market && scale ? Number(scale(market.x)) : NaN;
+  const modelAt = scale ? Number(scale(model.x)) : NaN;
+  if (!sides || !plot || !Number.isFinite(at)) return null;
+  const covering = cover?.side === positive ? "positive" : "negative";
+  return (["negative", "positive"] as const).map((key) => {
+    const { name, pct } = sides[key];
+    const width = Math.max(name.length, pct.length) * CHAR;
+    const way = key === "negative" ? -1 : 1;
+    // How far out from the market line the model's line is, on this label's side.
+    const out = (modelAt - at) * way;
+    const from = out > 0 && out < width + 2 * GAP ? modelAt : at;
+    const room = key === "negative" ? from - plot.x : plot.x + plot.width - from;
+    if (room < width + GAP) return null;
+    const x = from + way * (GAP + width / 2);
+    return (
+      <text
+        key={key}
+        data-slot="side-label"
+        x={x}
+        y={plot.y + plot.height - 19}
+        textAnchor="middle"
+        className={cn("text-caption font-semibold", key === covering ? "fill-foreground" : "fill-muted-foreground")}
+      >
+        <tspan x={x}>{name}</tspan>
+        <tspan x={x} dy={14}>
+          {pct}
+        </tspan>
+      </text>
+    );
+  });
 }
 
 function Curve({ view, size }: { view: DistributionView; size?: Size }) {
@@ -138,6 +182,7 @@ function Curve({ view, size }: { view: DistributionView; size?: Size }) {
           label={<LineLabel text={market.label} anchor={modelLeft ? "start" : "end"} strong />}
         />
       )}
+      <SideLabels view={view} />
     </AreaChart>
   );
 }
@@ -180,7 +225,7 @@ function Split({ split, pick }: { split: NonNullable<DistributionView["split"]>;
 }
 
 export function MarginDistribution({ view, size }: { view: DistributionView; size?: Size }) {
-  const description = `${view.subtitle}. ${view.caption}${
+  const description = `${view.subtitle}. ${view.axisTitle}. ${view.caption}${
     view.split ? ` ${view.split.parts.map((p) => `${p.label} ${formatPercent(p.pct / 100)}`).join(", ")}.` : ""
   }`;
   return (
@@ -202,9 +247,12 @@ export function MarginDistribution({ view, size }: { view: DistributionView; siz
         aria-label={description}
         data-slot="distribution-chart"
         data-cover={view.cover?.side}
-        className="h-59 min-w-0"
+        className="flex min-h-59 min-w-0 flex-col"
       >
         <Curve view={view} size={size} />
+        <span data-slot="axis-title" className="text-center text-caption text-muted-foreground">
+          {view.axisTitle}
+        </span>
       </div>
       {view.split && <Split split={view.split} pick={view.cover?.pick ?? false} />}
       <p data-slot="distribution-caption" className="text-label font-semibold">
