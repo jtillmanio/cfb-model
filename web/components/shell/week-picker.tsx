@@ -9,6 +9,7 @@ import {
   isShownWeek,
   type SlateWeek,
   weekHref,
+  type WeekLink,
   weekLabel,
 } from "@/lib/slate";
 import { cn } from "@/lib/utils";
@@ -36,14 +37,16 @@ const WIDE = "(min-width: 768px)";
 export type WeekNav = {
   /** The week on screen; null in the off-season, when the label stays static. */
   shown: SlateWeek | null;
-  /** The shell's coming week: the live dot, and `/`. */
+  /** The shell's coming week: the live dot, and the screen's own path. */
   coming: SlateWeek | null;
   /** Every week with games, oldest first. */
   weeks: SlateWeek[];
+  /** Where the control's links go; This Week's (`/`) when left out (TASK-093: Picks). */
+  link?: WeekLink;
 };
 
 export function WeekPicker({ nav }: { nav: WeekNav }) {
-  const { shown, coming, weeks } = nav;
+  const { shown, coming, weeks, link } = nav;
   const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
   const [season, setSeason] = useState<number | undefined>((shown ?? coming)?.season);
@@ -74,13 +77,13 @@ export function WeekPicker({ nav }: { nav: WeekNav }) {
   function choose(week: SlateWeek) {
     if (window.matchMedia(WIDE).matches) {
       panel.current?.hidePopover();
-      router.push(weekHref(week, coming));
+      router.push(weekHref(week, coming, link));
     } else {
       setPending(week);
     }
   }
 
-  const target = "inline-flex items-center justify-center rounded-md text-body md:h-8 md:text-label";
+  const target = "inline-flex min-h-11 items-center justify-center rounded-md text-body md:text-label";
 
   return (
     <div
@@ -129,7 +132,7 @@ export function WeekPicker({ nav }: { nav: WeekNav }) {
                 onClick={() => setSeason(s)}
                 className={cn(
                   target,
-                  "min-h-11 px-3.5 font-medium md:min-h-0 md:justify-start md:px-2.5",
+                  "min-w-11 px-3.5 font-medium md:justify-start md:px-2.5",
                   s === season ? "bg-accent font-semibold" : "text-muted-foreground hover:bg-accent",
                 )}
               >
@@ -153,7 +156,7 @@ export function WeekPicker({ nav }: { nav: WeekNav }) {
                   onClick={() => choose(week)}
                   className={cn(
                     target,
-                    "relative min-h-11 gap-1.5 border font-medium md:min-h-0",
+                    "relative min-w-11 gap-1.5 border font-medium",
                     marked ? "border-foreground bg-accent font-semibold" : "border-input hover:bg-accent",
                   )}
                 >
@@ -168,10 +171,10 @@ export function WeekPicker({ nav }: { nav: WeekNav }) {
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
           {coming !== null ? (
             <Link
-              href="/"
+              href={weekHref(coming, coming, link)}
               prefetch={false}
               onClick={() => panel.current?.hidePopover()}
-              className={cn(target, "min-h-11 gap-1.5 px-3 font-medium hover:bg-accent md:min-h-0")}
+              className={cn(target, "gap-1.5 px-3 font-medium hover:bg-accent")}
             >
               <LiveDot />
               This week
@@ -181,12 +184,12 @@ export function WeekPicker({ nav }: { nav: WeekNav }) {
           )}
           {pending !== null ? (
             <Link
-              href={weekHref(pending, coming)}
+              href={weekHref(pending, coming, link)}
               prefetch={false}
               onClick={() => panel.current?.hidePopover()}
               className={cn(
                 target,
-                "min-h-11 bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 md:hidden",
+                "bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 md:hidden",
               )}
             >
               Show {weekLabel(pending)}

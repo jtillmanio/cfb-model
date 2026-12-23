@@ -1,14 +1,14 @@
 ---
 id: TASK-093
 title: Step Picks through weeks and filter Past weeks
-status: Ready
+status: In progress
 depends_on: [TASK-086]
 size: M
 model: sonnet
 autonomy: attended
 ui: true
-plan_status: none
-planned_at_commit:
+plan_status: approved
+planned_at_commit: dbcaead
 ---
 
 # TASK-093 — Step Picks through weeks and filter Past weeks
@@ -57,9 +57,53 @@ Each item names an observable result and an expected value or state.
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
+- Candidate decision: how Picks steps through weeks (the season's list on `/picks`' record statement, the shell's shared control at 44px) and shares its filters between tabs (layout state, one conference list); amends D-163 and D-191 → docs/decisions.md § new decision row (approved at plan)
+
 ## Plan
 
-_Written by /plan-batch or /implement-task Phase 1. Approved by the user (plan_status: approved) before any code is written._
+Approved by the owner 2026-12-23, with the three choices below.
+
+**Steps**
+
+1. **API weeks list.** `PicksOut` gains `weeks: list[SlateWeekOut]`: the asked season's weeks with a game, oldest first, week 0 left out (the rule of `slate.WEEKS_SQL`, limited to `slate_week`'s season; empty in the off-season with no week asked). The wave is already 6 queries, so the rows ride `RECORD_SQL` as one more `UNION ALL` arm (`breakdown = 'listed'`, null figures); `picks_from` keeps them out of the records. Regenerate `web/lib/api-types.ts`.
+2. **Week control.** Picks passes `weekNav` to the shell (`shown`, `coming`, `weeks` from the response). `WeekNav` gains an optional, serializable link base (path plus the kept `tab`), because `WeekPicker` is a client component and can't be given a function; `weekHref` takes it and defaults to `/`. The coming week is `/picks` (with its tab), another is `/picks?season=2026&week=5[&tab=…]`. Arrows at xl, the label opens the list at every width, as on This Week. One season is listed, so Week 1 has no step back.
+3. **44px control.** The shared arrows, label buttons and list targets are 44px each way at every width (they were 32px from 768). This changes This Week too.
+4. **Shared filters.** A client provider in a new `web/app/picks/layout.tsx` holds the filters with the week they belong to, so they survive a tab change and clear on a new week (today's rule). Week and Past weeks read it. Read the layout docs in `node_modules/next/dist/docs/` first.
+5. **One conference list.** `conferenceOptions` runs once over the response's picks (this week's and past weeks'), so a chip and `Other` mean the same on both tabs. `PastRow` gains `side`/`fav`, `venue` and `conference`; `filterRows` takes any row with those fields and `tier`.
+6. **Past weeks.** The filter row above the groups (sort note "Newest week first"). With a filter on, each group lists its matching rows and ends "N of M picks match filters"; none matching shows the no-match state with Clear filters. The group header stays the whole week's record from the response.
+
+**Choices approved**
+
+- The larger week control applies to This Week as well.
+- The conference chips come from all the response's picks, so the Week tab's chips may change.
+- The board's unfiltered footer on each past week is left out: no AC asks for it.
+
+**Files** (20, at the project's limit; * = not in Files likely touched)
+
+- `python/api/src/api/picks.py`, `python/api/tests/test_api_picks.py`: the weeks list and its tests
+- `web/lib/api-types.ts`: regenerated
+- `web/lib/slate.ts`*, `web/lib/slate.test.ts`*: `weekHref`'s link base
+- `web/lib/picks.ts`, `web/lib/picks.test.ts`: past rows' filter fields, filtered groups, shared conferences
+- `web/components/shell/week-picker.tsx`*, `top-bar.tsx`*, `app-shell.tsx`*, `app-shell.test.tsx`*: the link base, 44px targets, comments that say only This Week steps
+- `web/app/picks/layout.tsx`* (new), `web/app/picks/filters-state.tsx`* (new): the provider
+- `web/app/picks/page.tsx`*, `picks-filters.tsx`, `week-picks.tsx`, `week-picks.test.tsx`*, `past-weeks.tsx`, `past-weeks.test.tsx`*
+- `web/e2e/picks.spec.ts`
+
+`web/app/picks/picks-page.tsx` is in Files likely touched but isn't expected to change.
+
+**Test strategy**
+
+- AC-1: `picks.spec.ts` "stepping back opens Week 5" (arrow at 1440, the list's sheet on a phone): URL has `week=5`, tab reads "Week 5 · 15", the season figures are the same text before and after. `test_api_picks.py`: `weeks` is 1 to 6 on the fixture whichever week is asked, only the asked season's, week 0 out, still 6 queries.
+- AC-2: `picks.spec.ts` at Week 1 (Previous disabled) and Week 6 (Next disabled); `app-shell.test.tsx` for Picks' links and a one-season list.
+- AC-3: `past-weeks.test.tsx` and `picks.test.ts` on built weeks (some, none matching); `picks.spec.ts` "Tier C" with N and M counted from the unfiltered rows.
+- AC-4: `picks.spec.ts` sets a filter on Week, opens Past weeks and returns, same chips active; and a new week starts clear.
+- AC-5: `picks.spec.ts` at 390, 768 and 1440: no sideways scroll, 44px for every control in `main` and the top bar's week control, list open and closed.
+- Regression: `this-week.spec.ts` "week stepping" passes unchanged.
+
+**Risks**
+
+- AC-4 relies on Next keeping the layout mounted when only the query changes; the e2e test proves it. If it fails, ask before moving the filters to the URL.
+- `test_the_records_are_read_through_the_asked_week_alone` and the plan tests read `RECORD_SQL`; the new arm must not make them grade more.
 
 ## Review log
 

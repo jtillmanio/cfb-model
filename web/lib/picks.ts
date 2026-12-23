@@ -275,11 +275,16 @@ export function activeFilters(filters: Filters): number {
   return (Object.values(filters) as string[]).filter((value) => value !== "all").length;
 }
 
+export type Conferences = { named: string[]; other: boolean };
+
+/** What a filter reads of a row, this week's or a past week's. */
+type Filterable = Pick<PickRow, "tier" | "fav" | "venue" | "conference">;
+
 /**
  * The conference chips: the `max` conferences with the most picks (ties by name), then Other for
  * everything else, a pick with no conference included. `other` is false when nothing is left over.
  */
-export function conferenceOptions(rows: PickRow[], max = 3): { named: string[]; other: boolean } {
+export function conferenceOptions(rows: Pick<PickRow, "conference">[], max = 3): Conferences {
   const counts = new Map<string, number>();
   for (const row of rows) if (row.conference !== null) counts.set(row.conference, (counts.get(row.conference) ?? 0) + 1);
   const named = [...counts.entries()]
@@ -290,7 +295,7 @@ export function conferenceOptions(rows: PickRow[], max = 3): { named: string[]; 
 }
 
 /** The rows every filter lets through: exactly the picks that match all of them. */
-export function filterRows(rows: PickRow[], filters: Filters, named: string[] = []): PickRow[] {
+export function filterRows<T extends Filterable>(rows: T[], filters: Filters, named: string[] = []): T[] {
   return rows.filter((row) => {
     if (filters.tier !== "all" && row.tier !== filters.tier) return false;
     if (filters.side !== "all" && row.fav !== filters.side) return false;
@@ -467,6 +472,10 @@ export type PastRow = {
   /** The close, from the side picked; `—` when the game has none. */
   close: string;
   clv: Figure | null;
+  /** What the filters read, as on a week's row. */
+  fav: PickRow["fav"];
+  venue: PickRow["venue"];
+  conference: PickRow["conference"];
   score: string;
   result: ResultState | "void";
   units: string | null;
@@ -500,6 +509,9 @@ function pastRow(pick: PicksPick): PastRow {
     href: row.href,
     tier: row.tier,
     team: row.team,
+    fav: row.fav,
+    venue: row.venue,
+    conference: row.conference,
     bet: row.bet,
     matchup: row.matchup,
     pickedLine: row.pickedLine,
@@ -528,4 +540,9 @@ export function pastGroups(weeks: PicksWeek[]): PastGroup[] {
       rows: week.picks.map(pastRow),
     };
   });
+}
+
+/** Each week with the rows the filters leave; `count` stays the whole week's. */
+export function filterGroups(groups: PastGroup[], filters: Filters, named: string[] = []): PastGroup[] {
+  return groups.map((group) => ({ ...group, rows: filterRows(group.rows, filters, named) }));
 }

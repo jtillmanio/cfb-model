@@ -459,11 +459,18 @@ export function isShownWeek(a: SlateWeek, b: SlateWeek | null): boolean {
   return b !== null && weekKey(a) === weekKey(b);
 }
 
-/** `/` for the coming week, else `/?season=2026&week=5` (`&type=postseason` after the regular season). */
-export function weekHref(week: SlateWeek, coming: SlateWeek | null): string {
-  if (isShownWeek(week, coming)) return "/";
+/** The screen a week control links within, and the tab its links keep (plain data: it crosses to a client component). */
+export type WeekLink = { path: string; tab?: string };
+
+/**
+ * `/` for the coming week, else `/?season=2026&week=5` (`&type=postseason` after the regular season).
+ * Another screen passes its own `link`: `/picks?tab=past`, `/picks?season=2026&week=5&tab=past`.
+ */
+export function weekHref(week: SlateWeek, coming: SlateWeek | null, link: WeekLink = { path: "/" }): string {
+  const tab = link.tab === undefined ? "" : `tab=${link.tab}`;
+  if (isShownWeek(week, coming)) return tab === "" ? link.path : `${link.path}?${tab}`;
   const type = week.season_type === "postseason" ? "&type=postseason" : "";
-  return `/?season=${week.season}&week=${week.week}${type}`;
+  return `${link.path}?season=${week.season}&week=${week.week}${type}${tab === "" ? "" : `&${tab}`}`;
 }
 
 /** The slate's two views (TASK-087): the games by kickoff window, or the Best lines board. */

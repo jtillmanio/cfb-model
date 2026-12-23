@@ -9,6 +9,7 @@ import { raceWakeNote } from "@/lib/login";
 import {
   breakEven,
   commonPrice,
+  conferenceOptions,
   EMPTY_RECORD,
   type Picks,
   type PicksTab,
@@ -22,8 +23,9 @@ import {
   weekRows,
   weekStrip,
 } from "@/lib/picks";
-import { parseWeekParams, type SlateWeek } from "@/lib/slate";
+import { comingWeek, parseWeekParams, shownWeek, type SlateWeek } from "@/lib/slate";
 
+import { PicksFiltersWeek } from "./filters-state";
 import { PicksLoading } from "./loading";
 import { NoPastWeeks, NoPicks, PicksPage, PicksTabs } from "./picks-page";
 import { PicksRecordStrip } from "./picks-record-strip";
@@ -87,8 +89,15 @@ function PicksView({ result, asked, tab }: { result: Result; asked: SlateWeek | 
       </AppShell>
     );
   }
+  const { data } = result;
+  const weekNav = {
+    shown: shownWeek(data),
+    coming: comingWeek(data.shell),
+    weeks: data.weeks,
+    link: { path: "/picks", tab: tab === "week" ? undefined : tab },
+  };
   return (
-    <AppShell active="picks" path={picksHref(asked, tab)} shell={result.data.shell} state="ready">
+    <AppShell active="picks" path={picksHref(asked, tab)} shell={data.shell} state="ready" weekNav={weekNav}>
       <PicksContent data={result.data} asked={asked} tab={tab} />
     </AppShell>
   );
@@ -103,13 +112,19 @@ function PicksContent({ data, asked, tab }: { data: Picks; asked: SlateWeek | nu
   const rows = current === null ? [] : weekRows(current.picks, threshold);
   const week = current === null ? null : weekStrip(current.record, current.picks);
   const groups = pastGroups(data.past_weeks);
+  // One list for both tabs, so a chip and `Other` mean the same on each.
+  const conferences = conferenceOptions([...rows, ...groups.flatMap((g) => g.rows)]);
   const labels = picksTabs(current, rows.length, groups.length, data.best_lines.rows.length);
   const name = current === null ? "this week" : current.season_type === "postseason" ? "Postseason" : `Week ${current.week}`;
   const { calibrated, calibration_bin: bin, model } = data.shell;
   const weekAsked = current === null ? asked : { season: current.season, season_type: current.season_type, week: current.week };
 
+  // What the filters belong to: they survive a tab change and clear on a new week.
+  const filtersWeek = weekAsked === null ? "none" : `${weekAsked.season}-${weekAsked.season_type}-${weekAsked.week}`;
+
   return (
     <PicksPage tabs={<PicksTabs active={tab} asked={asked} labels={labels} />}>
+      <PicksFiltersWeek week={filtersWeek} />
       <PicksRecordStrip season={season} week={week} />
       {tab === "best" ? (
         <BestLinesBoard
@@ -123,15 +138,15 @@ function PicksContent({ data, asked, tab }: { data: Picks; asked: SlateWeek | nu
         groups.length === 0 ? (
           <NoPastWeeks week={name} picks={rows.length} href={picksHref(asked, "week")} />
         ) : (
-          <PastWeeks groups={groups} />
+          <PastWeeks groups={groups} conferences={conferences} week={filtersWeek} />
         )
       ) : rows.length === 0 ? (
         <NoPicks week={name} threshold={threshold} />
       ) : (
         <WeekPicks
-          // A new week is a new list: the filters start clear.
-          key={weekAsked === null ? "none" : `${weekAsked.season}-${weekAsked.season_type}-${weekAsked.week}`}
           rows={rows}
+          conferences={conferences}
+          week={filtersWeek}
           breakEven={breakEven(price)}
           footer={weekFooter(week!, rows)}
           legend={picksLegend(price)}

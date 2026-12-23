@@ -2,9 +2,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { weekRows } from "@/lib/picks";
+import { conferenceOptions, weekRows } from "@/lib/picks";
 import { LSU, OSU, pick, PUR } from "@/lib/picks-fixture";
 
+import { PicksFiltersProvider } from "./filters-state";
 import { WeekPicks } from "./week-picks";
 
 // This week's picks (TASK-086 AC-1 to AC-3): rows in the response's order, each cell the
@@ -42,14 +43,19 @@ const PICKS = [
 ];
 
 function renderWeek(calibrated = false) {
+  const picked = weekRows(PICKS, 2.5);
   return render(
-    <WeekPicks
-      rows={weekRows(PICKS, 2.5)}
-      breakEven={110 / 210}
-      footer="5 picks · 1 final"
-      legend="CLV = points"
-      calibrated={calibrated}
-    />,
+    <PicksFiltersProvider>
+      <WeekPicks
+        rows={picked}
+        conferences={conferenceOptions(picked)}
+        week="2026-regular-6"
+        breakEven={110 / 210}
+        footer="5 picks · 1 final"
+        legend="CLV = points"
+        calibrated={calibrated}
+      />
+    </PicksFiltersProvider>,
   );
 }
 

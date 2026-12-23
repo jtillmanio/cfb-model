@@ -1,14 +1,15 @@
 "use client";
 
-import { Check, SlidersHorizontal, X } from "lucide-react";
+import { Check, History, SlidersHorizontal, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Toggle } from "@/components/ui/toggle";
-import { activeFilters, type Filters, NO_FILTERS, OTHER_CONFERENCE } from "@/lib/picks";
+import { activeFilters, type Conferences, type Filters, NO_FILTERS, OTHER_CONFERENCE } from "@/lib/picks";
 import { cn } from "@/lib/utils";
 
 // Picks' filters (S-07, AC-3): tier, conference, favorite/underdog and home/away. One state
-// (`Filters`, owned by week-picks.tsx) drives both drawings, as the boards draw them:
+// (`Filters`, held by filters-state.tsx and shared by the Week and Past weeks tabs) drives both
+// drawings, as the boards draw them:
 //   768 and up   the chips and segmented controls in a row above the list
 //   below 768    one Filters button, with the count of filters on, opening a bottom sheet
 //                (`Picks Mobile.dc.html` `sheet`), an HTML popover like the week picker's
@@ -16,15 +17,35 @@ import { cn } from "@/lib/utils";
 
 export const FILTER_SHEET_ID = "picks-filters-sheet";
 
-type Conferences = { named: string[]; other: boolean };
-
 type Props = {
   filters: Filters;
   onChange: (filters: Filters) => void;
   conferences: Conferences;
   /** Picks the filters leave, for the sheet's "Show N picks". */
   shown: number;
+  /** The list's order, printed at the end of the row. */
+  sort: string;
 };
+
+/** In place of a list the filters leave empty. */
+export function NoMatch({ onClear }: { onClear: () => void }) {
+  return (
+    <div
+      data-slot="no-match"
+      className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-12 text-center md:rounded-none md:border-0"
+    >
+      <History aria-hidden className="size-5 text-muted-foreground" />
+      <span className="text-panel font-semibold">No picks match these filters</span>
+      <button
+        type="button"
+        onClick={onClear}
+        className="inline-flex h-11 min-w-11 items-center rounded-md border border-input px-3 text-label font-medium hover:bg-accent"
+      >
+        Clear filters
+      </button>
+    </div>
+  );
+}
 
 function Chips<T extends string>({
   label,
@@ -93,7 +114,7 @@ function Segmented<T extends string>({
 }
 
 /** The four controls. Inline in a row from 768; stacked, with their titles, in the sheet. */
-function Controls({ filters, onChange, conferences, stacked }: Omit<Props, "shown"> & { stacked: boolean }) {
+function Controls({ filters, onChange, conferences, stacked }: Omit<Props, "shown" | "sort"> & { stacked: boolean }) {
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
   const title = (text: string) =>
     stacked ? <h3 className="text-caption font-semibold text-muted-foreground">{text}</h3> : null;
@@ -157,7 +178,7 @@ function Controls({ filters, onChange, conferences, stacked }: Omit<Props, "show
   );
 }
 
-export function PicksFilters({ filters, onChange, conferences, shown }: Props) {
+export function PicksFilters({ filters, onChange, conferences, shown, sort }: Props) {
   const count = activeFilters(filters);
   return (
     <div data-slot="picks-filters">
@@ -173,7 +194,7 @@ export function PicksFilters({ filters, onChange, conferences, shown }: Props) {
             Clear
           </button>
         ) : null}
-        <span className="ml-auto text-caption text-muted-foreground">Sorted by tier, then edge</span>
+        <span className="ml-auto text-caption text-muted-foreground">{sort}</span>
       </div>
 
       {/* Below 768: one button with the count, and the sheet. */}

@@ -1,17 +1,23 @@
+"use client";
+
 import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { ResultMarker } from "@/components/result-marker";
 import { TeamChip } from "@/components/team-chip";
 import { TierBadge } from "@/components/tier-badge";
-import type { PastGroup, PastRow } from "@/lib/picks";
+import { activeFilters, type Conferences, filterGroups, NO_FILTERS, type PastGroup, type PastRow } from "@/lib/picks";
 import type { Tone } from "@/lib/slate";
 import { cn } from "@/lib/utils";
 
+import { usePicksFilters } from "./filters-state";
+import { NoMatch, PicksFilters } from "./picks-filters";
+
 // Past weeks (S-07, AC-4): one collapsible group per earlier week, newest first, the newest open
-// (`Picks Desktop.dc.html` shows Week 5 expanded). A native <details>, so it needs no script and the
-// rows stay in the document. Each header carries the week's W-L-P, units and avg CLV; each row
+// (`Picks Desktop.dc.html` shows Week 5 expanded). A native <details>, so it opens without script and
+// the rows stay in the document. Each header carries the week's W-L-P, units and avg CLV; each row
 // the line picked at, the close, CLV, score and result. The numbers are the response's.
+// The Week tab's filters narrow each week's rows (TASK-093); the header stays the whole week's.
 
 const TONE: Record<Tone, string> = {
   ink: "text-foreground",
@@ -63,6 +69,7 @@ function PastItem({ row }: { row: PastRow }) {
       prefetch={false}
       data-slot="past-row"
       data-game={row.id}
+      data-tier={row.tier ?? ""}
       className={cn(
         "flex flex-col gap-2 rounded-lg border bg-card px-3.5 py-3 active:bg-accent",
         "md:min-h-14 md:gap-0 md:rounded-none md:border-0 md:border-b md:bg-transparent md:py-2 md:hover:bg-accent",
@@ -126,7 +133,7 @@ function PastItem({ row }: { row: PastRow }) {
   );
 }
 
-function Group({ group, open }: { group: PastGroup; open: boolean }) {
+function Group({ group, open, onClear }: { group: PastGroup; open: boolean; /** Null with no filter on. */ onClear: (() => void) | null }) {
   return (
     <details
       data-slot="past-week"
@@ -159,22 +166,52 @@ function Group({ group, open }: { group: PastGroup; open: boolean }) {
         </span>
       </summary>
       <div className="border-t bg-muted p-2.5 md:bg-transparent md:p-0">
-        <Header />
-        <div className="flex flex-col gap-2.5 md:block">
-          {group.rows.map((row) => (
-            <PastItem key={row.id} row={row} />
-          ))}
-        </div>
+        {onClear !== null && group.rows.length === 0 ? (
+          <NoMatch onClear={onClear} />
+        ) : (
+          <>
+            <Header />
+            <div className="flex flex-col gap-2.5 md:block">
+              {group.rows.map((row) => (
+                <PastItem key={row.id} row={row} />
+              ))}
+            </div>
+          </>
+        )}
+        {onClear !== null ? (
+          <p data-slot="past-footer" className="px-1 pt-2.5 text-caption text-muted-foreground md:px-3 md:py-2">
+            {group.rows.length} of {group.count} picks match filters
+          </p>
+        ) : null}
       </div>
     </details>
   );
 }
 
-export function PastWeeks({ groups }: { groups: PastGroup[] }) {
+export function PastWeeks({
+  groups,
+  conferences,
+  week,
+}: {
+  groups: PastGroup[];
+  conferences: Conferences;
+  /** The week on screen, which the filters belong to. */
+  week: string;
+}) {
+  const [filters, setFilters] = usePicksFilters(week);
+  const filtered = filterGroups(groups, filters, conferences.named);
+  const onClear = activeFilters(filters) > 0 ? () => setFilters(NO_FILTERS) : null;
   return (
     <div data-slot="past-weeks" className="flex flex-col gap-3">
-      {groups.map((group, i) => (
-        <Group key={group.key} group={group} open={i === 0} />
+      <PicksFilters
+        filters={filters}
+        onChange={setFilters}
+        conferences={conferences}
+        shown={filtered.reduce((total, group) => total + group.rows.length, 0)}
+        sort="Newest week first"
+      />
+      {filtered.map((group, i) => (
+        <Group key={group.key} group={group} open={i === 0} onClear={onClear} />
       ))}
       <p className="px-1 text-caption text-muted-foreground">
         Results are live picks only. Backtests live on Performance.

@@ -687,6 +687,17 @@ describe("weekHref", () => {
     expect(weekHref(W(2025, 1, "postseason"), W(2026, 6))).toBe("/?season=2025&week=1&type=postseason");
     expect(weekHref(W(2026, 5), null)).toBe("/?season=2026&week=5");
   });
+
+  it("builds another screen's links from its path, keeping its tab (TASK-093)", () => {
+    const week = { path: "/picks" };
+    const past = { path: "/picks", tab: "past" };
+    expect(weekHref(W(2026, 6), W(2026, 6), week)).toBe("/picks");
+    expect(weekHref(W(2026, 6), W(2026, 6), past)).toBe("/picks?tab=past");
+    expect(weekHref(W(2026, 5), W(2026, 6), week)).toBe("/picks?season=2026&week=5");
+    expect(weekHref(W(2025, 1, "postseason"), W(2026, 6), past)).toBe(
+      "/picks?season=2025&week=1&type=postseason&tab=past",
+    );
+  });
 });
 
 describe("slate view (TASK-087)", () => {

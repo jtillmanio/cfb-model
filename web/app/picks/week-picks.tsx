@@ -1,26 +1,26 @@
 "use client";
 
-import { ChevronRight, History } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 
 import { CalibrationNote, CoverPercent } from "@/components/cover-percent";
 import { EdgePill } from "@/components/edge-pill";
 import { ResultMarker } from "@/components/result-marker";
 import { TeamChip } from "@/components/team-chip";
 import { TierBadge } from "@/components/tier-badge";
-import { conferenceOptions, filterRows, type Filters, NO_FILTERS, type PickRow, type RowStatus } from "@/lib/picks";
+import { type Conferences, filterRows, NO_FILTERS, type PickRow, type RowStatus } from "@/lib/picks";
 import type { Tone } from "@/lib/slate";
 import { cn } from "@/lib/utils";
 
-import { PicksFilters } from "./picks-filters";
+import { usePicksFilters } from "./filters-state";
+import { NoMatch, PicksFilters } from "./picks-filters";
 
 // This week's picks (S-07, AC-1 to AC-3). One tree per pick that CSS lays out by width, as This
 // Week's rows are:
 //   below 768   a card: tier, pick, edge and status on top, then Picked at / Now / CLV / Cover
 //   768 and up  the board's table row; at 1440 the columns widen and the status line gets its room
-// The rows arrive in the API's order (tier, then edge now) and keep it. The filters are this
-// island's only state, so the page keeps its one API call.
+// The rows arrive in the API's order (tier, then edge now) and keep it. The filters are client
+// state shared with Past weeks (filters-state.tsx), so the page keeps its one API call.
 
 const TONE: Record<Tone, string> = {
   ink: "text-foreground",
@@ -283,12 +283,18 @@ function PickItem({ row, breakEven, calibrated }: { row: PickRow; breakEven: num
 
 export function WeekPicks({
   rows,
+  conferences,
+  week,
   breakEven,
   footer,
   legend,
   calibrated,
 }: {
   rows: PickRow[];
+  /** The chips, from every pick in the response, so they read the same on Past weeks. */
+  conferences: Conferences;
+  /** The week on screen, which the filters belong to. */
+  week: string;
   /** Break-even as a fraction, for the cover bars' tick. */
   breakEven: number;
   /** `9 picks · 1 final · 2 live · 6 to play · avg CLV +0.3` and the legend, printed by `lib/picks.ts`. */
@@ -297,32 +303,24 @@ export function WeekPicks({
   /** `shell.calibrated`: while false, the cover %s are underlined and the strip says they aren't proven odds. */
   calibrated: boolean;
 }) {
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const conferences = conferenceOptions(rows);
+  const [filters, setFilters] = usePicksFilters(week);
   const shown = filterRows(rows, filters, conferences.named);
   return (
     <div data-slot="week-picks">
       <div className="mb-3">
-        <PicksFilters filters={filters} onChange={setFilters} conferences={conferences} shown={shown.length} />
+        <PicksFilters
+          filters={filters}
+          onChange={setFilters}
+          conferences={conferences}
+          shown={shown.length}
+          sort="Sorted by tier, then edge"
+        />
       </div>
       <div className="md:overflow-hidden md:rounded-lg md:border md:bg-card">
         <CalibrationNote calibrated={calibrated} className="mb-2.5 rounded-lg border md:mb-0 md:rounded-none md:border-0 md:border-b" />
         <HeaderRow />
         {shown.length === 0 ? (
-          <div
-            data-slot="no-match"
-            className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-12 text-center md:rounded-none md:border-0"
-          >
-            <History aria-hidden className="size-5 text-muted-foreground" />
-            <span className="text-panel font-semibold">No picks match these filters</span>
-            <button
-              type="button"
-              onClick={() => setFilters(NO_FILTERS)}
-              className="inline-flex h-11 min-w-11 items-center rounded-md border border-input px-3 text-label font-medium hover:bg-accent"
-            >
-              Clear filters
-            </button>
-          </div>
+          <NoMatch onClear={() => setFilters(NO_FILTERS)} />
         ) : (
           <div className="flex flex-col gap-2.5 md:block">
             {shown.map((row) => (
