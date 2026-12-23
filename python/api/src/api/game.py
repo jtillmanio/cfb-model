@@ -240,7 +240,7 @@ def _record(side: str) -> str:
     `graded`: those with a closing line, oldest first, each with the sign of the team's margin plus
     its line. Read through the (sport_id, season, week) index: `games` has no index on its teams,
     so this reads the season's games, a few hundred rows, and keeps its own team's. `game_market`
-    is joined laterally, so each line is read for that game alone."""
+    is joined laterally behind `OFFSET 0`, so each line is read for that game alone (D-188)."""
     team = f"g.{side}_team_id"
     cutoff = "coalesce(o.kickoff_at, (o.game_date + 1)::timestamp AT TIME ZONE 'America/New_York')"
     return f"""LEFT JOIN LATERAL (
@@ -262,7 +262,7 @@ def _record(side: str) -> str:
             ) FILTER (WHERE om.closing_spread_home IS NOT NULL) AS graded
         FROM games o
         LEFT JOIN LATERAL (
-            SELECT closing_spread_home FROM game_market WHERE game_id = o.id
+            SELECT closing_spread_home FROM game_market WHERE game_id = o.id OFFSET 0
         ) om ON true
         WHERE (o.home_team_id = {team} OR o.away_team_id = {team})
             AND o.sport_id = g.sport_id

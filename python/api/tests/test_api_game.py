@@ -8,6 +8,7 @@ fixture's rows and `engine.core` called directly, so the endpoint can't agree wi
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Callable
 from datetime import datetime
@@ -674,6 +675,36 @@ def test_the_records_are_read_for_the_games_season_alone(db_conn: Connection):
     conds = _conds(m.scans(_plan(db_conn, "game"), "games"))
     records = [c for c in conds if "season = g.season" in c]
     assert len(records) == 2, conds
+
+
+def test_each_final_is_graded_from_its_own_game_market(db_conn: Connection):
+    """`game_market` is read per game (D-188): every `games` scan inside it has an index condition
+    on `id`. Nested loops are priced out, so the plan holds on any table statistics: a flattened
+    join would show as a merge or hash join over every game."""
+    db_conn.execute(text("SET LOCAL enable_nestloop = off"))
+    plan = _plan(db_conn, "game")
+
+    # game_market's laterals read line_snapshots by the alias of its own `games` scan.
+    aliases = {
+        match.group(1)
+        for scan in m.scans(plan, "line_snapshots")
+        for match in [re.search(r"game_id = (\w+)\.id", _cond(scan))]
+        if match
+    }
+    assert aliases, "the game plan reads no game_market"
+    for alias in aliases:
+        games = [s for s in m.scans(plan, "games") if s["Alias"] == alias]
+        assert games, alias
+        for node in games:
+            assert node["Node Type"] != "Seq Scan", node
+            assert re.search(r"\bid = ", _cond(node)), node
+
+
+def _cond(node: dict[str, Any]) -> str:
+    """A scan's index condition, or its bitmap's: the bitmap index scan below holds it."""
+    own = node.get("Index Cond") or node.get("Recheck Cond") or ""
+    below = " ".join(_cond(child) for child in node.get("Plans", []))
+    return f"{own} {below}".strip()
 
 
 def test_the_ranks_and_units_are_read_for_the_week_alone(db_conn: Connection):
