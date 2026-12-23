@@ -114,7 +114,8 @@ def test_no_migration_is_a_protected_path_any_more():
     assert not [p for p in patterns if "migrations/versions" in p]
     # Every other entry is unchanged.
     assert patterns == [
-        ".env", ".env.local", ".env.*.local", ".env.live", "design/*", "data/*", "data",
+        ".env", ".env.local", ".env.*.local", ".env.worktree",
+        ".env.live", "design/*", "data/*", "data",
         "web/app/tokens.css", "pnpm-lock.yaml", "python/uv.lock", "*.pem", "*.key",
         "docs/tasks/INDEX.md",
     ]

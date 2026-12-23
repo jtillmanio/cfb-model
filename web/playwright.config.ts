@@ -1,26 +1,29 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import {
+  API_URL,
+  COLD_API_URL,
   COLD_PREVIEW_URL,
   CONTEST_API_URL,
   CONTEST_WEB_URL,
   FRIDAY_API_URL,
   FRIDAY_WEB_URL,
+  IN_LINKED_WORKTREE,
   SWITCH_API_URL,
   SWITCH_WEB_URL,
   TEST_API_JWT_SECRET,
   TEST_AUTH_SECRET,
   TEST_GITHUB_ID,
+  WEB_URL,
 } from "./e2e/test-env";
 
 // E2E runs `next start` + uvicorn against the seeded test DB (APP_ENV=test routes the API
 // through the test-DB guard). Run `pnpm db:migrate:test` and `pnpm db:seed` first.
 // CI runs `pnpm build` as its own step (with API_URL set in ci.yml, since next.config bakes the
 // /api/py rewrite at build time); locally this builds first so a stale .next can't pass.
-const WEB_PORT = 3100;
-const API_PORT = 8001;
-const API_URL = `http://127.0.0.1:${API_PORT}`;
-const COLD_API_PORT = 8002;
+const WEB_PORT = Number(new URL(WEB_URL).port);
+const API_PORT = Number(new URL(API_URL).port);
+const COLD_API_PORT = Number(new URL(COLD_API_URL).port);
 const COLD_PREVIEW_PORT = Number(new URL(COLD_PREVIEW_URL).port);
 const SWITCH_API_PORT = Number(new URL(SWITCH_API_URL).port);
 const SWITCH_WEB_PORT = Number(new URL(SWITCH_WEB_URL).port);
@@ -29,6 +32,8 @@ const CONTEST_WEB_PORT = Number(new URL(CONTEST_WEB_URL).port);
 const FRIDAY_API_PORT = Number(new URL(FRIDAY_API_URL).port);
 const FRIDAY_WEB_PORT = Number(new URL(FRIDAY_WEB_URL).port);
 const isCI = !!process.env.CI;
+// A worktree never reuses a listening server: it could be another checkout's code (D-196).
+const reuseExistingServer = !isCI && !IN_LINKED_WORKTREE;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -36,7 +41,7 @@ export default defineConfig({
   retries: isCI ? 1 : 0,
   reporter: isCI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: `http://127.0.0.1:${WEB_PORT}`,
+    baseURL: WEB_URL,
     trace: "retain-on-failure",
   },
   projects: [
@@ -59,14 +64,14 @@ export default defineConfig({
         GIT_COMMIT_SHA: process.env.GITHUB_SHA ?? "local",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     {
       command: isCI
         ? `pnpm start --port ${WEB_PORT}`
         : `pnpm build && pnpm start --port ${WEB_PORT}`,
-      url: `http://127.0.0.1:${WEB_PORT}/login`,
+      url: `${WEB_URL}/login`,
       // Sign-in: the session fixture (e2e/fixtures.ts) signs with the same test secret. A GitHub
       // client ID and secret that GitHub would refuse, so /login draws its button as in dev and
       // production; no test presses it. AUTH_TRUST_HOST because `next start` is
@@ -80,7 +85,7 @@ export default defineConfig({
         AUTH_TRUST_HOST: "true",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 180_000,
     },
     // The cold preview (TASK-002): the same build, started after the one above, set up like a
@@ -89,16 +94,16 @@ export default defineConfig({
     // in). Its API answers 3 s late (e2e/cold-api.mjs).
     {
       command: "node e2e/cold-api.mjs",
-      url: `http://127.0.0.1:${COLD_API_PORT}/api/py/health`,
+      url: `${COLD_API_URL}/api/py/health`,
       env: { COLD_API_PORT: String(COLD_API_PORT), COLD_API_TARGET: API_URL, COLD_API_DELAY_MS: "3000" },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     {
       command: `pnpm start --port ${COLD_PREVIEW_PORT}`,
       url: `${COLD_PREVIEW_URL}/login`,
       env: {
-        API_URL: `http://127.0.0.1:${COLD_API_PORT}`,
+        API_URL: COLD_API_URL,
         VERCEL_ENV: "preview",
         AUTH_SECRET: TEST_AUTH_SECRET,
         AUTH_ALLOWED_GITHUB_ID: TEST_GITHUB_ID,
@@ -107,7 +112,7 @@ export default defineConfig({
         AUTH_TRUST_HOST: "true",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     // The switched server (TASK-054): the same build and env as the first, but its API sits behind
@@ -116,7 +121,7 @@ export default defineConfig({
       command: "node e2e/switch-api.mjs",
       url: `${SWITCH_API_URL}/api/py/health`,
       env: { SWITCH_API_PORT: String(SWITCH_API_PORT), SWITCH_API_TARGET: API_URL },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     {
@@ -131,7 +136,7 @@ export default defineConfig({
         AUTH_TRUST_HOST: "true",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     // The Contest screen's servers (TASK-072): the same build and env as the first, with the API's
@@ -146,7 +151,7 @@ export default defineConfig({
         GIT_COMMIT_SHA: process.env.GITHUB_SHA ?? "local",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     {
@@ -161,7 +166,7 @@ export default defineConfig({
         AUTH_TRUST_HOST: "true",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     // The Contest screen at Fri 2026-10-09 8:12 PM ET (TASK-073): UNLV @ Boise State has kicked off,
@@ -175,7 +180,7 @@ export default defineConfig({
         GIT_COMMIT_SHA: process.env.GITHUB_SHA ?? "local",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
     {
@@ -190,7 +195,7 @@ export default defineConfig({
         AUTH_TRUST_HOST: "true",
         API_JWT_SECRET: TEST_API_JWT_SECRET,
       },
-      reuseExistingServer: !isCI,
+      reuseExistingServer,
       timeout: 60_000,
     },
   ],
