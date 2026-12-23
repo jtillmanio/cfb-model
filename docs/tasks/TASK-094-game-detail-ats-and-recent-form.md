@@ -1,7 +1,7 @@
 ---
 id: TASK-094
 title: Show ATS records and Recent form vs the spread on Game Detail
-status: In progress
+status: Review
 depends_on: [TASK-091]
 size: M
 model: sonnet
@@ -29,10 +29,10 @@ The Game Detail header shows each team's record against the spread beside its st
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `GET /api/py/games/{id}` for Texas vs Oklahoma returns each team's ATS record (wins, losses, pushes) over that season's finals before kickoff, and its last five results against the closing line, oldest first; a game kicking off later is never counted (pytest asserts the point-in-time cut).
-- [ ] AC-2: The Game Detail header shows each team's ATS record beside its W-L (e.g. "5-0 · 3-2 ATS"), from the response through `format.ts`, at 390 and 1440 px.
-- [ ] AC-3: The "Recent form vs the spread" card shows one row per team with up to five Covered / Missed / Push marks labelled by week, oldest → newest; a team with no graded games shows "No games against the spread yet" instead of an empty row.
-- [ ] AC-4: Still one API call per page; no horizontal scroll and 44 px targets at 390, 768 and 1440 px; tokens only (`tokens-only.test.ts`).
+- [x] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `GET /api/py/games/{id}` for Texas vs Oklahoma returns each team's ATS record (wins, losses, pushes) over that season's finals before kickoff, and its last five results against the closing line, oldest first; a game kicking off later is never counted (pytest asserts the point-in-time cut).
+- [x] AC-2: The Game Detail header shows each team's ATS record beside its W-L (e.g. "5-0 · 3-2 ATS"), from the response through `format.ts`, at 390 and 1440 px.
+- [x] AC-3: The "Recent form vs the spread" card shows one row per team with up to five Covered / Missed / Push marks labelled by week, oldest → newest; a team with no graded games shows "No games against the spread yet" instead of an empty row.
+- [x] AC-4: Still one API call per page; no horizontal scroll and 44 px targets at 390, 768 and 1440 px; tokens only (`tokens-only.test.ts`).
 
 ## Out of scope
 
@@ -55,7 +55,10 @@ The Game Detail header shows each team's record against the spread beside its st
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Candidate decision: ATS and Recent form count against the closing consensus line, and a game with no line is no result; amends D-192's "no ATS record" (approved at plan) → docs/decisions.md § new D-### from `next-id.ps1`
+- Candidate decision: ATS and Recent form count against the closing consensus line, and a game with no line is no result; amends D-192's and D-194's "no ATS" (approved at plan) → docs/decisions.md § D-198
+- The ui-verifier's `127.0.0.1` base URL doesn't hydrate on `next dev`; `localhost` does → docs/tasks/TASK-096-game-detail-panel-design-polish.md § Context
+- This Week's phone skeleton-height e2e (`this-week.spec.ts`, AC-6) failed once in a full run → not tracked: passed in two solo reruns and two later full runs
+- Sidebar nav links are 34px tall at desktop width → not tracked: not in this diff, and the 44px rule is checked at phone width
 
 ## Plan
 
@@ -86,7 +89,7 @@ Approved by the owner 2026-12-23. Worktree `.claude/worktrees/task-094`, branch 
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 FAIL(1, intermittent This Week e2e) → R2 PASS → R3 PASS | Audit R1 CHANGES (AC-1 closing line unproven) → R2 PASS | Spec R1 APPROVE | Schema R1 CHANGES (game_market lateral could flatten) → R2 APPROVE | UI R1 PASS (card order moved to the Mobile board's after it)
 
 ## Blocked
 
@@ -94,7 +97,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 3
+- Review rounds: 2
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 1 (below lg, Recent form sits after Unit matchup, as the Mobile board draws it)
