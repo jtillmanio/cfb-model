@@ -448,3 +448,172 @@ test.describe("Best lines (journey 5, TASK-087)", () => {
 
 // The two switch-server tests for Picks (one server-side call; the API-stopped state with Retry)
 // live in shell.spec.ts beside the shell's, so the specs sharing the switch server never run at once.
+
+// TASK-093: stepping through weeks, and the filters on Past weeks. The arrows start at 1280, so a
+// narrower screen steps through the list the week label opens.
+
+const PICKER = "#shell-week-picker";
+
+async function stepToWeek(page: Page, from: number, to: number) {
+  const bar = page.getByRole("banner");
+  if ((page.viewportSize()?.width ?? 0) >= 1280) {
+    for (let week = from; week > to; week--) {
+      await bar.getByRole("link", { name: "Previous week" }).click();
+      await expect(bar.getByRole("button", { name: `2026 · Week ${week - 1}` })).toBeVisible();
+    }
+    return;
+  }
+  await visible(bar.locator("button[popovertarget=shell-week-picker]")).click();
+  const picker = page.locator(PICKER);
+  await picker.getByRole("button", { name: `2026 · Week ${to}` }).click();
+  if ((page.viewportSize()?.width ?? 0) < 768) await picker.getByRole("link", { name: `Show 2026 · Week ${to}` }).click();
+}
+
+/** Picks tier C from the row (768 and up) or the phone's sheet, closing it again. */
+async function chooseTierC(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    await visible(page.getByRole("group", { name: "Tier" })).getByRole("button", { name: "C" }).click();
+    return;
+  }
+  await page.getByRole("button", { name: "Filters" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filter picks" });
+  await sheet.getByRole("group", { name: "Tier" }).getByRole("button", { name: "C" }).click();
+  await sheet.getByRole("button", { name: /^Show \d+ picks?$/ }).click();
+  await expect(sheet).toBeHidden();
+}
+
+async function expectTierC(page: Page, on: boolean) {
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    const chip = visible(page.getByRole("group", { name: "Tier" })).getByRole("button", { name: "C" });
+    await expect(chip).toHaveAttribute("aria-pressed", String(on));
+  } else {
+    await expect(page.getByRole("button", { name: on ? "Filters, 1 on" : "Filters", exact: true })).toBeVisible();
+  }
+}
+
+test.describe("Week stepping (TASK-093)", () => {
+  test("AC-1: stepping back opens Week 5, with the season to date unchanged", async ({ page }) => {
+    await openWeek(page);
+    const season = page.locator("[data-slot=picks-record] > div").first();
+    const before = await season.innerText();
+
+    await stepToWeek(page, 6, 5);
+
+    await expect(page).toHaveURL(/\/picks\?season=2026&week=5$/);
+    await expect(page.getByRole("link", { name: "Week 5 · 15" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator(ROW)).toHaveCount(15);
+    expect(await season.innerText()).toBe(before);
+    // The week's box is named for the week on screen.
+    const box = page.locator("[data-slot=week-record]");
+    await expect(box).toContainText("Week 5");
+    await expect(box).not.toContainText("This week");
+  });
+
+  test("AC-1: stepping on Past weeks keeps the tab", async ({ page }) => {
+    await openPicks(page, "/picks?tab=past");
+    await stepToWeek(page, 6, 5);
+    await expect(page).toHaveURL(/\/picks\?season=2026&week=5&tab=past$/);
+    await expect(page.locator("details[data-slot=past-week]")).toHaveCount(4);
+  });
+
+  test("AC-2: there is nothing before Week 1 or after the newest week", async ({ page }) => {
+    const width = page.viewportSize()?.width ?? 0;
+    const bar = page.getByRole("banner");
+    if (width >= 1280) {
+      await openWeek(page);
+      await expect(bar.getByRole("link", { name: "Next week" })).toHaveAttribute("aria-disabled", "true");
+      await expect(bar.getByRole("link", { name: "Previous week" })).not.toHaveAttribute("aria-disabled", "true");
+      await openWeek(page, "/picks?season=2026&week=1");
+      await expect(bar.getByRole("link", { name: "Previous week" })).toHaveAttribute("aria-disabled", "true");
+      await expect(bar.getByRole("link", { name: "Next week" })).not.toHaveAttribute("aria-disabled", "true");
+    } else {
+      // No arrows below 1280: the list offers weeks 1 to 6 and nothing else.
+      await openWeek(page);
+      await visible(bar.locator("button[popovertarget=shell-week-picker]")).click();
+      const weeks = page.locator(PICKER).getByRole("button", { name: /^2026 · / });
+      await expect(weeks).toHaveCount(6);
+      await expect(weeks.first()).toHaveAccessibleName("2026 · Week 1");
+      await expect(weeks.last()).toHaveAccessibleName("2026 · Week 6");
+    }
+  });
+});
+
+test.describe("Filters on Past weeks (TASK-093)", () => {
+  test("AC-3: Tier C lists each week's tier-C picks under 'N of M picks match filters'", async ({ page }) => {
+    await openPicks(page, "/picks?tab=past");
+    const groups = page.locator("details[data-slot=past-week]");
+    await expect(groups).toHaveCount(5);
+    const tally = () =>
+      groups.evaluateAll((els) =>
+        els.map((el) => {
+          const rows = [...el.querySelectorAll<HTMLElement>("a[data-slot=past-row]")];
+          return { all: rows.length, c: rows.filter((r) => r.dataset.tier === "C").length };
+        }),
+      );
+    const before = await tally();
+    expect(before.some((g) => g.c > 0 && g.c < g.all)).toBe(true);
+    await expect(page.locator("[data-slot=past-footer]")).toHaveCount(0);
+
+    await chooseTierC(page);
+
+    await expect(groups.locator("[data-slot=past-footer]")).toHaveCount(5);
+    expect(await tally()).toEqual(before.map((g) => ({ all: g.c, c: g.c })));
+    for (const [i, g] of before.entries()) {
+      const group = groups.nth(i);
+      await expect(group.locator("[data-slot=past-footer]")).toHaveText(`${g.c} of ${g.all} picks match filters`);
+      await expect(group.locator("[data-slot=no-match]")).toHaveCount(g.c === 0 ? 1 : 0);
+    }
+  });
+
+  test("AC-4: a filter set on Week holds on Past weeks and back, and clears on another week", async ({ page }) => {
+    await openWeek(page);
+    await chooseTierC(page);
+    const shown = await page.locator(ROW).count();
+
+    await page.getByRole("link", { name: /^Past weeks · / }).click();
+    await expect(page.locator("details[data-slot=past-week]").first()).toBeVisible();
+    await expectTierC(page, true);
+    await expect(page.locator("[data-slot=past-footer]").first()).toContainText("match filters");
+
+    await page.getByRole("link", { name: /^Week 6 · / }).click();
+    await expect(page.locator(ROW).first()).toBeVisible();
+    await expectTierC(page, true);
+    await expect(page.locator(ROW)).toHaveCount(shown);
+
+    await stepToWeek(page, 6, 5);
+    await expect(page.locator(ROW)).toHaveCount(15);
+    await expectTierC(page, false);
+  });
+
+  test("AC-5: at 390, 768 and 1440 neither control adds sideways scroll or goes under 44px", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "sets its own viewports");
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1024 });
+      for (const [url, content] of [["/picks", ROW], ["/picks?tab=past", "details[data-slot=past-week]"]]) {
+        await openPicks(page, url);
+        await expect(page.locator(content).first()).toBeVisible();
+        await noSideScroll(page);
+        await tapTargets(page);
+        const bar = page.getByRole("banner");
+        const controls = visible(bar.locator("button[popovertarget=shell-week-picker], [aria-label$=' week']"));
+        expect(await controls.count(), `week control at ${width}`).toBe(width >= 1280 ? 3 : 1);
+        await atLeast44(controls);
+
+        await visible(bar.locator("button[popovertarget=shell-week-picker]")).click();
+        const picker = page.locator(PICKER);
+        await expect(picker).toBeVisible();
+        await noSideScroll(page);
+        await atLeast44(visible(picker.locator("button, a")));
+      }
+    }
+  });
+});
+
+async function atLeast44(targets: Locator) {
+  for (const target of await targets.all()) {
+    const box = (await target.boundingBox())!;
+    const what = await target.evaluate((el) => el.outerHTML.slice(0, 120));
+    expect(box.height, what).toBeGreaterThanOrEqual(44);
+    expect(box.width, what).toBeGreaterThanOrEqual(44);
+  }
+}

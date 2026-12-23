@@ -70,7 +70,16 @@ function WinBar({ strip }: { strip: SeasonStrip }) {
   );
 }
 
-export function PicksRecordStrip({ season, week }: { season: SeasonStrip; week: WeekStrip | null }) {
+export function PicksRecordStrip({
+  season,
+  week,
+  weekName = "This week",
+}: {
+  season: SeasonStrip;
+  week: WeekStrip | null;
+  /** The box's heading: `Week 5` on a week stepped to (TASK-093). */
+  weekName?: string;
+}) {
   return (
     <section
       data-slot="picks-record"
@@ -98,7 +107,7 @@ export function PicksRecordStrip({ season, week }: { season: SeasonStrip; week: 
           className="flex flex-col justify-center gap-1.5 border-t bg-muted p-3.5 wide:w-80 wide:shrink-0 wide:border-t-0 wide:border-l"
         >
           <span className="flex items-center gap-2 text-caption text-muted-foreground">
-            This week
+            {weekName}
             <Segments strip={week} />
           </span>
           <span className="flex flex-wrap items-center gap-x-2 text-body">

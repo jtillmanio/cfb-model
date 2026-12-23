@@ -34,7 +34,7 @@ export function AppShell({
   path: string;
   /** Show the "Waking up the database…" note (the page is still loading after 1.5 s). */
   wake?: boolean;
-  /** The week selector (TASK-061): only This Week passes it; every other screen keeps the static label. */
+  /** The week selector (TASK-061): This Week and Picks pass it; every other screen keeps the static label. */
   weekNav?: WeekNav;
   children: ReactNode;
 }) {

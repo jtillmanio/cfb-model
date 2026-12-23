@@ -13,9 +13,9 @@ import { WEEK_PICKER_ID, WeekPicker, type WeekNav } from "./week-picker";
 // - xl (This Week Desktop): week label, the "Search teams ⌘K" box, "Updated …".
 // - md (This Week Tablet, C16c): logo, "CFB · 2026 · Week 6", "Updated …", then a nav row.
 // - phone (This Week Mobile): "CFB" | week, search.
-// The week label names the week; on This Week (which passes `weekNav`, TASK-061) it steps: arrows
-// at xl and a label that opens the season/week list at every width. Other screens keep the static
-// label until their own tasks need it. Search is
+// The week label names the week; on a screen that passes `weekNav` (This Week, TASK-061; Picks,
+// TASK-093) it steps: arrows at xl and a label that opens the season/week list at every width, each
+// at least 44px. Other screens keep the static label. Search is
 // inert until the ⌘K palette (M8.6, D-088); the alerts bell is hidden until F-14.
 
 function Status({ view, state }: { view: ShellView; state: ShellState }) {
@@ -84,7 +84,7 @@ function SectionsNav({ active }: { active: NavId }) {
 // The desktop week box: [‹][2026 · Week 5 ⌄][›]. An arrow at either end of the list is disabled.
 function DesktopWeek({ nav }: { nav: WeekNav & { shown: NonNullable<WeekNav["shown"]> } }) {
   const { previous, next } = weekNeighbours(nav.weeks, nav.shown);
-  const arrow = "inline-flex size-8 items-center justify-center text-muted-foreground";
+  const arrow = "inline-flex size-11 items-center justify-center text-muted-foreground";
   const step = (to: typeof previous, label: string, Icon: typeof ChevronLeft) =>
     to === null ? (
       <span role="link" aria-disabled="true" aria-label={label} className={cn(arrow, "opacity-40")}>
@@ -92,7 +92,7 @@ function DesktopWeek({ nav }: { nav: WeekNav & { shown: NonNullable<WeekNav["sho
       </span>
     ) : (
       <Link
-        href={weekHref(to, nav.coming)}
+        href={weekHref(to, nav.coming, nav.link)}
         prefetch={false}
         aria-label={label}
         className={cn(arrow, "hover:bg-accent hover:text-foreground")}
@@ -101,12 +101,13 @@ function DesktopWeek({ nav }: { nav: WeekNav & { shown: NonNullable<WeekNav["sho
       </Link>
     );
   return (
-    <span className="hidden h-8 items-center overflow-hidden rounded-md border border-input xl:inline-flex">
+    // No fixed height: the 44px targets sit inside the border.
+    <span className="hidden items-center overflow-hidden rounded-md border border-input xl:inline-flex">
       {step(previous, "Previous week", ChevronLeft)}
       <button
         type="button"
         popoverTarget={WEEK_PICKER_ID}
-        className="inline-flex h-8 items-center gap-1.5 border-x border-input px-3 text-label font-semibold whitespace-nowrap hover:bg-accent"
+        className="inline-flex h-11 items-center gap-1.5 border-x border-input px-3 text-label font-semibold whitespace-nowrap hover:bg-accent"
       >
         {weekLabel(nav.shown)}
         <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
@@ -172,7 +173,7 @@ export function TopBar({
           const cls =
             "hidden h-8 items-center gap-1.5 rounded-md border border-input px-2.5 text-label font-semibold md:inline-flex xl:hidden";
           return nav ? (
-            <button type="button" popoverTarget={WEEK_PICKER_ID} className={cn(cls, "hover:bg-accent")}>
+            <button type="button" popoverTarget={WEEK_PICKER_ID} className={cn(cls, "h-11 hover:bg-accent")}>
               {box}
             </button>
           ) : (

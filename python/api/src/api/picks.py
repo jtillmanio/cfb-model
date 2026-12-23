@@ -14,6 +14,8 @@ requirements: ≤ 6).
 - **Past weeks:** every earlier week of the season with a current market pick, newest first, each
   pick at the line it was made at with its close, CLV, score, result and units (`pick_outcomes`),
   sorted by tier, then edge at the pick. A team's rank isn't read for them (None).
+- **Weeks:** the season's weeks with a game, for the week control (TASK-093): `/slate`'s rule
+  (week 0 left out), read on the record statement to keep the wave at 6 queries.
 - **Records:** `model_record`: a week's is its `week` row, plus its picks live and still to play;
   the season's is the newest week's `to_date` row, read as the shell reads it (`win_pct` and
   `roi_pct` 0–100), whichever week is asked.
@@ -34,7 +36,7 @@ from sqlalchemy import Connection, Row, text
 
 from . import shell, slate
 from .shell import ShellOut
-from .slate import BestLinesOut, SeasonType, SlateGameOut, SlateTeamOut, Week
+from .slate import BestLinesOut, SeasonType, SlateGameOut, SlateTeamOut, SlateWeekOut, Week
 from .wave import Query
 
 Side = Literal["home", "away"]
@@ -104,6 +106,7 @@ class PicksOut(BaseModel):
     season_type: SeasonType | None
     week: int | None
     offseason: bool  # no week asked for and none to come
+    weeks: list[SlateWeekOut]  # the season's weeks with games, oldest first; week 0 left out
     season_record: PicksRecordOut | None  # the season to date; None before its first pick
     current: PicksWeekOut | None  # None: the off-season
     past_weeks: list[PicksWeekOut]  # the season's earlier weeks with picks, newest first
@@ -161,9 +164,11 @@ PICKS_SQL = text(
 
 # The season's weekly rows through the week, and the season to date: the newest week's to-date
 # row (the shell's rule, TASK-083, whichever week is asked), so no other week's to-date row is
-# graded. Version, season, breakdown and week are grouping columns, which Postgres applies below
-# the view's GROUP BY; the view's window isn't partitioned by season, so the version's picks are
-# read as the shell's record reads them.
+# graded. The last arm lists the season's weeks with a game (`breakdown = 'listed'`, no
+# figures; slate.WEEKS_SQL's rule), which rides here to keep the wave at 6 queries. Version,
+# season, breakdown and week are grouping columns, which Postgres applies below the view's
+# GROUP BY; the view's window isn't partitioned by season, so the version's picks are read as
+# the shell's record reads them.
 RECORD_SQL = text(
     f"""{slate._PREFIX},
     newest AS (
@@ -194,6 +199,12 @@ RECORD_SQL = text(
         AND r.breakdown = 'to_date'
         AND r.season_type = (SELECT season_type FROM newest)
         AND r.week = (SELECT week FROM newest)
+    UNION ALL
+    SELECT 'listed', g.season_type, g.week, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+    FROM games g
+    WHERE g.sport_id = :sport AND g.season = (SELECT season FROM slate_week)
+        AND g.week >= 1 AND g.season_type IN ('regular', 'postseason')
+    GROUP BY g.season_type, g.week
     """
 )
 
@@ -368,6 +379,11 @@ def picks_from(
     weekly = {(r.season_type, r.week): r for r in found["record"] if r.breakdown == "week"}
     to_date = next((r for r in found["record"] if r.breakdown == "to_date"), None)
 
+    listed = sorted(
+        (r for r in found["record"] if r.breakdown == "listed"),
+        key=lambda r: (r.season_type == "postseason", r.week),
+    )
+
     current = None
     if season is not None and season_type is not None and number is not None:
         picks = _sorted([_current(g) for g in games.games if g.pick is not None])
@@ -401,6 +417,11 @@ def picks_from(
         season_type=season_type,
         week=number,
         offseason=offseason,
+        weeks=[
+            SlateWeekOut(season=season, season_type=r.season_type, week=r.week)
+            for r in listed
+            if season is not None
+        ],
         season_record=None if to_date is None else _record(to_date),
         current=current,
         past_weeks=past_weeks,
