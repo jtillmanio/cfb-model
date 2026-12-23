@@ -1,7 +1,7 @@
 ---
 id: TASK-093
 title: Step Picks through weeks and filter Past weeks
-status: Review
+status: Done
 depends_on: [TASK-086]
 size: M
 model: sonnet
