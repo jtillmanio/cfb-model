@@ -16,6 +16,21 @@ The full command list. `CLAUDE.md` › Commands keeps the ones used daily. Windo
 | Seed | `pnpm db:seed` (fixture; test DB only) |
 | API types | `pnpm api:types` (rewrites `web/lib/api-types.ts` from the API's OpenAPI schema; run it after any change to an API response model, and add `--check` to see whether the file is current. `pnpm test` fails when it isn't, D-155) |
 
+## Worktrees
+
+Each git worktree gets its own test database and e2e ports, so two sessions can test at once (D-196). The main checkout and CI are unaffected.
+
+1. Once per extra slot, create an empty database on the test server, named after the test database with a suffix: `<name>_2`, then `<name>_3` (up to `_9`).
+2. In the worktree: `uv --directory python run python -m db worktree-slot` (worktree setup runs it). It writes `.env.worktree` with the slot's `TEST_DATABASE_URL` and `E2E_PORT_OFFSET`.
+3. Before its first tests: `pnpm db:migrate:test`, then `pnpm db:seed`.
+
+| Checkout | Test database | Web ports | API ports |
+|---|---|---|---|
+| main, CI | `<name>` | 3100–3104 | 8001–8005 |
+| slot n | `<name>_n` | 3100–3104 + 10(n−1) | 8001–8005 + 10(n−1) |
+
+A worktree never reuses a listening server. Removing the worktree frees its slot. If `db:migrate:test` says "Can't locate revision", the database still has a removed branch's migration: drop it and create it again.
+
 ## CI scope
 
 CI's `verify` job always runs. On a pull request that changes only `backups/`, `docs/`, `.claude/` or root-level markdown it skips the e2e browser install, `pnpm build`, `pnpm test:e2e` and the e2e artifact upload (`.github/workflows/ci.yml`, step `scope`). To see what CI would decide for your branch:

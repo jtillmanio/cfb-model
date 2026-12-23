@@ -613,7 +613,8 @@ def test_the_records_are_read_through_the_asked_week_alone(db_conn: Connection):
 
     rows = db_conn.execute(sql, dict(params)).all()
 
-    assert sorted((r.breakdown, r.week) for r in rows) == [
+    graded = [r for r in rows if r.breakdown != "listed"]  # the weeks list rides along
+    assert sorted((r.breakdown, r.week) for r in graded) == [
         ("to_date", 3), ("week", 1), ("week", 2)
     ]  # fmt: skip
     got = picks.load(db_conn, NOW, m.SPORT, asked)
@@ -693,3 +694,42 @@ def test_the_picks_are_read_for_the_seasons_games_through_the_week(db_conn: Conn
     for node in scans:
         cond = node.get("Index Cond") or node.get("Recheck Cond") or ""
         assert "model_version_id" in cond and "game_id" in cond, node
+
+
+# TASK-093: the weeks Picks can step through
+
+
+@pytest.mark.parametrize("query", ["", "?season=2026&season_type=regular&week=2"])
+def test_the_weeks_are_the_seasons_whichever_week_is_asked(
+    client: TestClient, make_token: MakeToken, monkeypatch: pytest.MonkeyPatch, query: str
+):
+    body = _get(client, make_token, monkeypatch, query=query)
+
+    assert body["weeks"] == [
+        {"season": 2026, "season_type": "regular", "week": n} for n in range(1, 7)
+    ]
+
+
+def test_the_weeks_leave_out_week_0_and_other_seasons(db_conn: Connection):
+    """A literal list: the asked season's weeks alone, regular before postseason, one entry per
+    week, with no model version needed to list them."""
+    m.sport(db_conn)
+    home, away = m.team(db_conn, "pw-home"), m.team(db_conn, "pw-away")
+    other_home, other_away = m.team(db_conn, "pw-home-2"), m.team(db_conn, "pw-away-2")
+    for (season, week, stype), (h, a) in [
+        ((m.SEASON, 0, "regular"), (home, away)),
+        ((m.SEASON, 2, "regular"), (home, away)),
+        ((m.SEASON, 2, "regular"), (other_home, other_away)),
+        ((m.SEASON, 1, "postseason"), (home, away)),
+        ((m.SEASON, 14, "regular"), (home, away)),
+        ((m.SEASON - 1, 3, "regular"), (home, away)),
+    ]:  # fmt: skip
+        m.game(db_conn, h, a, NOW + timedelta(days=5), week=week, season=season, season_type=stype)
+
+    got = picks.load(db_conn, NOW, m.SPORT, (m.SEASON, "regular", 2)).weeks
+
+    assert [(w.season, w.season_type, w.week) for w in got] == [
+        (m.SEASON, "regular", 2),
+        (m.SEASON, "regular", 14),
+        (m.SEASON, "postseason", 1),
+    ]

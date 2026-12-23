@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { pastGroups } from "@/lib/picks";
 import { LSU, MISS, pick, type PickWeek } from "@/lib/picks-fixture";
 
+import { PicksFiltersProvider } from "./filters-state";
 import { NoPastWeeks, NoPicks, PicksTabs } from "./picks-page";
 import { PastWeeks } from "./past-weeks";
 
@@ -43,9 +44,51 @@ const GROUPS = pastGroups([
   week(4, [past(3)], { wins: 7, losses: 7, pushes: 1, units: -0.7 }),
 ]);
 
+const show = (groups = GROUPS) =>
+  render(
+    <PicksFiltersProvider>
+      <PastWeeks groups={groups} conferences={{ named: ["SEC"], other: false }} week="2026-regular-6" />
+    </PicksFiltersProvider>,
+  );
+
+describe("past weeks filtered (TASK-093 AC-3)", () => {
+  const mixed = pastGroups([
+    week(5, [past(1, { tier: "C" }), past(2, { tier: "A" }), past(3, { tier: "C" })]),
+    week(4, [past(4, { tier: "B" })]),
+  ]);
+  const tierC = () =>
+    fireEvent.click(within(screen.getAllByRole("group", { name: "Tier" })[0]).getByRole("button", { name: "C" }));
+  const groupsIn = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>("details[data-slot=past-week]")];
+  const idsIn = (group: HTMLElement) =>
+    [...group.querySelectorAll<HTMLElement>("a[data-slot=past-row]")].map((r) => r.dataset.game);
+  const footer = (group: HTMLElement) => group.querySelector("[data-slot=past-footer]")?.textContent ?? null;
+
+  it("lists each week's matching picks over an 'N of M picks match filters' footer", () => {
+    const { container } = show(mixed);
+    expect(groupsIn(container).map(footer)).toEqual([null, null]);
+    tierC();
+    const [five, four] = groupsIn(container);
+    expect(idsIn(five)).toEqual(["1", "3"]);
+    expect(footer(five)).toBe("2 of 3 picks match filters");
+    expect(idsIn(four)).toEqual([]);
+    expect(footer(four)).toBe("0 of 1 picks match filters");
+    expect(within(four).getByText("No picks match these filters")).toBeTruthy();
+    expect(within(five).queryByText("No picks match these filters")).toBeNull();
+    // The header is still the whole week's.
+    expect(five.querySelector("summary")?.textContent).toContain("3 picks");
+  });
+
+  it("clears from a week with no match", () => {
+    const { container } = show(mixed);
+    tierC();
+    fireEvent.click(within(groupsIn(container)[1]).getByRole("button", { name: "Clear filters" }));
+    expect(groupsIn(container).map(idsIn)).toEqual([["1", "2", "3"], ["4"]]);
+  });
+});
+
 describe("past weeks (AC-4)", () => {
   it("lists one group per week, newest first, each header with W-L-P and units", () => {
-    const { container } = render(<PastWeeks groups={GROUPS} />);
+    const { container } = show();
     const groups = [...container.querySelectorAll<HTMLElement>("details[data-slot=past-week]")];
     expect(groups.map((g) => g.dataset.week)).toEqual(["regular-5", "regular-4"]);
     expect(groups.map((g) => g.querySelector("[data-cell=record]")?.textContent)).toEqual(["9-6", "7-7-1"]);
@@ -53,7 +96,7 @@ describe("past weeks (AC-4)", () => {
   });
 
   it("opens the newest week and collapses the rest; a header opens its group", () => {
-    const { container } = render(<PastWeeks groups={GROUPS} />);
+    const { container } = show();
     const [newest, older] = [...container.querySelectorAll<HTMLDetailsElement>("details")];
     expect(newest.open).toBe(true);
     expect(older.open).toBe(false);
@@ -63,7 +106,7 @@ describe("past weeks (AC-4)", () => {
   });
 
   it("lists a week's picks with the line picked at, the close, CLV, score and result", () => {
-    const { container } = render(<PastWeeks groups={GROUPS} />);
+    const { container } = show();
     const rows = [...container.querySelectorAll<HTMLElement>("details[data-week=regular-5] a[data-slot=past-row]")];
     expect(rows).toHaveLength(2);
     const [won, lost] = rows;

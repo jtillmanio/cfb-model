@@ -1455,6 +1455,8 @@ export interface components {
             shell: components["schemas"]["ShellOut"];
             /** Week */
             week: number | null;
+            /** Weeks */
+            weeks: components["schemas"]["SlateWeekOut"][];
         };
         /** PicksRecordOut */
         PicksRecordOut: {

@@ -111,7 +111,7 @@ describe("week selector (TASK-061)", () => {
   const W = (week: number) => ({ season: 2026, season_type: "regular" as const, week });
   const nav = { shown: W(5), coming: W(6), weeks: [1, 2, 3, 4, 5, 6].map(W) };
 
-  function renderThisWeek(weekNav?: typeof nav) {
+  function renderThisWeek(weekNav?: typeof nav & { link?: { path: string; tab?: string } }) {
     return render(
       <AppShell active="this-week" path="/" shell={SHELL} state="ready" weekNav={weekNav}>
         <main>content</main>
@@ -128,6 +128,22 @@ describe("week selector (TASK-061)", () => {
       "/?season=2026&week=4",
     );
     expect(within(bar).getByRole("link", { name: "Next week" }).getAttribute("href")).toBe("/");
+  });
+
+  it("steps with another screen's links, keeping its tab (TASK-093)", () => {
+    renderThisWeek({ ...nav, link: { path: "/picks", tab: "past" } });
+    const bar = screen.getByRole("banner");
+    expect(within(bar).getByRole("link", { name: "Previous week" }).getAttribute("href")).toBe(
+      "/picks?season=2026&week=4&tab=past",
+    );
+    expect(within(bar).getByRole("link", { name: "Next week" }).getAttribute("href")).toBe("/picks?tab=past");
+  });
+
+  it("offers neither step when the list has one week", () => {
+    renderThisWeek({ shown: W(1), coming: W(1), weeks: [W(1)] });
+    for (const name of ["Previous week", "Next week"]) {
+      expect(screen.getByRole("link", { name }).getAttribute("aria-disabled")).toBe("true");
+    }
   });
 
   it("disables the arrow at the end of the list", () => {

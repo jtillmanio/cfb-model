@@ -72,3 +72,14 @@ describe("this week", () => {
     expect(week.textContent).toContain("(MISS covering, LSU not yet)");
   });
 });
+
+describe("a stepped week (TASK-093)", () => {
+  it("heads the week's box with that week's name, not 'This week'", () => {
+    const { container } = render(
+      <PicksRecordStrip season={seasonStrip(SEASON, 2026, -110)} week={weekStrip(WEEK, [])} weekName="Week 5" />,
+    );
+    const box = container.querySelector("[data-slot=week-record]")!;
+    expect(box.textContent).toContain("Week 5");
+    expect(box.textContent).not.toContain("This week");
+  });
+});

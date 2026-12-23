@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   breakEven,
   conferenceOptions,
+  filterGroups,
   filterRows,
   NO_FILTERS,
   EMPTY_RECORD,
@@ -373,5 +374,44 @@ describe("past weeks (AC-4)", () => {
 
   it("is empty for week 1, which has no earlier week", () => {
     expect(pastGroups([])).toEqual([]);
+  });
+});
+
+describe("filtered past weeks (TASK-093 AC-3)", () => {
+  const graded = (id: number, tier: Pick["tier"], conference = "SEC") =>
+    pick({
+      tier,
+      result: "won",
+      units: 1,
+      game: { id, status: "final", away: team(9, "A", "A", conference), away_points: 31, home_points: 17 },
+    });
+  const groups = pastGroups(
+    [
+      { week: 5, picks: [graded(1, "C"), graded(2, "A"), graded(3, "C", "ACC")] },
+      { week: 4, picks: [graded(4, "B")] },
+    ].map(({ week, picks }) => ({
+      season: 2026,
+      season_type: "regular" as const,
+      week,
+      record: { wins: picks.length, losses: 0, pushes: 0, voids: 0, win_pct: 100, units: 1, roi_pct: 1, avg_clv: 0, live: 0, to_play: 0 },
+      picks,
+    })),
+  );
+
+  it("keeps each week's matching rows and its own total", () => {
+    const got = filterGroups(groups, { ...NO_FILTERS, tier: "C" });
+    expect(got.map((g) => [g.rows.map((r) => r.id), g.count])).toEqual([
+      [[1, 3], 3],
+      [[], 1],
+    ]);
+  });
+
+  it("reads Other against the named conferences it is given", () => {
+    const got = filterGroups(groups, { ...NO_FILTERS, conference: "Other" }, ["SEC"]);
+    expect(got[0].rows.map((r) => r.id)).toEqual([3]);
+  });
+
+  it("gives a past row the fields the filters read", () => {
+    expect(groups[0].rows[0]).toMatchObject({ fav: "dog", venue: "away", conference: "SEC" });
   });
 });

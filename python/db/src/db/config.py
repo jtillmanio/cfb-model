@@ -20,13 +20,25 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 
 MigrationTarget = Literal["dev", "test"]
 
+# A git worktree's own test database, written by `python -m db worktree-slot` (D-196). Absent in
+# the main checkout and in CI.
+WORKTREE_ENV = ".env.worktree"
+
 
 class UnsafeDatabaseError(RuntimeError):
     """A command was pointed at a database it must not touch."""
 
 
 def load_env() -> None:
-    """Load the repo-root `.env.local` if it exists. Variables already set win."""
+    """Load the repo-root `.env.local` if it exists. Variables already set win.
+
+    In a worktree, `.env.worktree`'s TEST_DATABASE_URL comes before `.env.local`'s; nothing
+    else is read from it."""
+    worktree_file = _REPO_ROOT / WORKTREE_ENV
+    if worktree_file.is_file():
+        url = dotenv_values(worktree_file, encoding="utf-8-sig").get("TEST_DATABASE_URL")
+        if url:
+            os.environ.setdefault("TEST_DATABASE_URL", url)
     env_file = _REPO_ROOT / ".env.local"
     if env_file.is_file():
         load_dotenv(env_file, override=False)
@@ -36,7 +48,7 @@ def _env(env: Mapping[str, str] | None) -> Mapping[str, str]:
     return os.environ if env is None else env
 
 
-def _identity(url: str) -> tuple[str, int, str]:
+def database_identity(url: str) -> tuple[str, int, str]:
     """Host, port and database name; Neon's pooled and direct hosts compare equal."""
     parts = urlsplit(url)
     label, dot, rest = (parts.hostname or "").lower().partition(".")
@@ -55,7 +67,7 @@ def resolve_test_database_url(env: Mapping[str, str] | None = None) -> str:
         )
     for name in ("DATABASE_URL", "DATABASE_URL_UNPOOLED"):
         other = env.get(name, "").strip()
-        if other and _identity(other) == _identity(url):
+        if other and database_identity(other) == database_identity(url):
             raise UnsafeDatabaseError(f"TEST_DATABASE_URL names the same database as {name}.")
     return url
 
@@ -84,7 +96,7 @@ def direct_url(target: MigrationTarget, env: Mapping[str, str] | None = None) ->
 
 def _host(value: str) -> str:
     """A bare host or a URL's host, with Neon's "-pooler" suffix folded away."""
-    return _identity(value if "://" in value else f"postgresql://{value}")[0]
+    return database_identity(value if "://" in value else f"postgresql://{value}")[0]
 
 
 def preview_migration_url(env: Mapping[str, str] | None = None) -> str | None:
