@@ -1,7 +1,7 @@
 ---
 id: TASK-094
 title: Show ATS records and Recent form vs the spread on Game Detail
-status: Draft
+status: Ready
 depends_on: [TASK-091]
 size: M
 model: sonnet
