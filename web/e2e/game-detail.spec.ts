@@ -185,6 +185,11 @@ test("TASK-092 AC-2, AC-3, AC-4: the curve, the outcome split, the unit bars and
     expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
   }
   expect(ou.x + ou.width).toBeLessThan(tex.x);
+  // Neither the model's line nor the market's runs through a label.
+  for (const line of await curve.locator(".recharts-reference-line-line").all()) {
+    const x = (await line.boundingBox())!.x;
+    for (const box of [ou, tex]) expect(x < box.x || x > box.x + box.width).toBe(true);
+  }
   for (let i = 0; i < (await axis.count()); i++) {
     const tick = (await axis.nth(i).boundingBox())!;
     expect(tick.y).toBeGreaterThanOrEqual(Math.max(ou.y + ou.height, tex.y + tex.height));

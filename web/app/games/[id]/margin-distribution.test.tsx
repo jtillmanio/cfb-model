@@ -78,6 +78,15 @@ describe("Projected margin (AC-2)", () => {
     expect(right).toBeGreaterThan(market);
   });
 
+  it("TASK-096 AC-1: the labels keep clear of the model's line", () => {
+    const { card } = draw(TEX_OU);
+    const model = Number(card.querySelectorAll(".recharts-reference-line-line")[0].getAttribute("x1"));
+    for (const label of card.querySelectorAll("[data-slot=side-label]")) {
+      // "TEX covers" is about 60px at caption size.
+      expect(Math.abs(Number(label.getAttribute("x")) - model)).toBeGreaterThan(30);
+    }
+  });
+
   it("TASK-096 AC-1: the axis title under the ticks, naming who wins each way", () => {
     const { card } = draw(TEX_OU);
     expect(card.querySelector("[data-slot=axis-title]")?.textContent).toBe(

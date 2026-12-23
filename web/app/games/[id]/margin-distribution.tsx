@@ -22,9 +22,9 @@ import { Explain } from "./math-mode";
 
 /** The chart's share of its 236px box; the axis title takes the rest. */
 const HEIGHT = 218;
-/** A side label's width per character at caption size, and its gap from the market line. */
-const CHAR = 7;
-const GAP = 8;
+/** A side label's width per character at caption size, and its gap from a line. */
+const CHAR = 6.5;
+const GAP = 6;
 const MARGIN = { top: 30, right: 14, bottom: 4, left: 14 };
 /** A part under this share of the bar is too narrow for its own number; the label row carries it. */
 const TINY = 8;
@@ -84,32 +84,38 @@ function EdgeTick({
   );
 }
 
-/** `OU covers` over `65%` low inside the curve, each beside the market line on its own side. A side
- *  with no room for its label leaves the number to the split bar. */
+/** `OU covers` over `65%` low inside the curve, each beside the market line on its own side, and past
+ *  the model's line when that one is in the way. A side with no room for its label leaves the number
+ *  to the split bar. */
 function SideLabels({ view }: { view: DistributionView }) {
   const scale = useXAxisScale();
   const plot = usePlotArea();
-  const { sides, market, cover, positive } = view;
+  const { sides, model, market, cover, positive } = view;
   const at = market && scale ? Number(scale(market.x)) : NaN;
+  const modelAt = scale ? Number(scale(model.x)) : NaN;
   if (!sides || !plot || !Number.isFinite(at)) return null;
   const covering = cover?.side === positive ? "positive" : "negative";
   return (["negative", "positive"] as const).map((key) => {
     const { name, pct } = sides[key];
     const width = Math.max(name.length, pct.length) * CHAR;
-    const room = key === "negative" ? at - plot.x : plot.x + plot.width - at;
+    const way = key === "negative" ? -1 : 1;
+    // How far out from the market line the model's line is, on this label's side.
+    const out = (modelAt - at) * way;
+    const from = out > 0 && out < width + 2 * GAP ? modelAt : at;
+    const room = key === "negative" ? from - plot.x : plot.x + plot.width - from;
     if (room < width + GAP) return null;
-    const x = at + (key === "negative" ? -1 : 1) * (GAP + width / 2);
+    const x = from + way * (GAP + width / 2);
     return (
       <text
         key={key}
         data-slot="side-label"
         x={x}
-        y={plot.y + plot.height - 22}
+        y={plot.y + plot.height - 19}
         textAnchor="middle"
         className={cn("text-caption font-semibold", key === covering ? "fill-foreground" : "fill-muted-foreground")}
       >
         <tspan x={x}>{name}</tspan>
-        <tspan x={x} dy={15}>
+        <tspan x={x} dy={14}>
           {pct}
         </tspan>
       </text>
@@ -241,11 +247,9 @@ export function MarginDistribution({ view, size }: { view: DistributionView; siz
         aria-label={description}
         data-slot="distribution-chart"
         data-cover={view.cover?.side}
-        className="flex h-59 min-w-0 flex-col"
+        className="flex min-h-59 min-w-0 flex-col"
       >
-        <div className="min-h-0 flex-1">
-          <Curve view={view} size={size} />
-        </div>
+        <Curve view={view} size={size} />
         <span data-slot="axis-title" className="text-center text-caption text-muted-foreground">
           {view.axisTitle}
         </span>
