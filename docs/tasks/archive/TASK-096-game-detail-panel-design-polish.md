@@ -1,7 +1,7 @@
 ---
 id: TASK-096
 title: Bring Game Detail's panels closer to the boards
-status: Review
+status: Done
 depends_on: [TASK-092]
 size: M
 model: sonnet
