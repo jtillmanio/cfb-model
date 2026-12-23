@@ -1,7 +1,7 @@
 ---
 id: TASK-096
 title: Bring Game Detail's panels closer to the boards
-status: In progress
+status: Review
 depends_on: [TASK-092]
 size: M
 model: sonnet
@@ -34,9 +34,9 @@ The drivers, projected-margin and unit-matchup panels carry the details the Game
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given Texas vs Oklahoma at 390 and 1440 px, the curve shows each side's cover % inside the curve and the axis title the board draws, and the numbers are the response's (a component test asserts both).
-- [ ] AC-2: Given the same game, the waterfall has a Matchup / Side / Pts / Running header, and the owner's chosen row order (response order or by size) holds in a test.
-- [ ] AC-3: Given the same game, every disabled adjustment control has its own accessible name, and the Show the math text names which side is positive (a test asserts both).
+- [x] AC-1: Given Texas vs Oklahoma at 390 and 1440 px, the curve shows each side's cover % inside the curve and the axis title the board draws, and the numbers are the response's (a component test asserts both).
+- [x] AC-2: Given the same game, the waterfall has a Matchup / Side / Pts / Running header, and the owner's chosen row order (response order or by size) holds in a test.
+- [x] AC-3: Given the same game, every disabled adjustment control has its own accessible name, and the Show the math text names which side is positive (a test asserts both).
 
 ## Out of scope
 
@@ -58,7 +58,8 @@ The drivers, projected-margin and unit-matchup panels carry the details the Game
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
 - (approved at plan) The boards' explosiveness bars and raw EPA/play values need data `/games/{id}` doesn't serve (its unit values are points ratings, and explosiveness isn't rated) → `docs/08-tasklist.md` § M18.6
-- (approved at plan) Decision amending D-195: rows by size, the math text from the favourite's side, in-curve cover labels and axis title, and the board details dropped (hatching, "Offense, all plays") → `docs/decisions.md` § (next free D-###)
+- Decision amending D-195: rows by size, the math text from the favourite's side, in-curve cover labels and axis title, and the board details dropped (hatching, "Offense, all plays") → `docs/decisions.md` § D-199
+- The drivers' "Helps …" legend sits on its own row; the boards put team-colour chips in the column header row → not tracked: no AC names it, and the header the AC asks for is there
 
 ## Plan
 
@@ -105,7 +106,7 @@ _Approved by the owner on 2026-12-23, with the four choices below._
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 PASS (66fc49b) → R2 PASS (8135c01) | Audit R1 PASS | Spec R1 APPROVE | UI R1 PASS, labels crossed by the model's line → fixed, checked by the implementer (screenshots, unit and e2e tests) | Follow-ups check R1 CHANGES (D-199 missing three cells) → R2 APPROVE
 
 ## Blocked
 
@@ -113,7 +114,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2
+- Review rounds: 1
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 0
