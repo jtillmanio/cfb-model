@@ -6,7 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { SignJWT } from "jose";
 
 import { expect as baseExpect, test } from "./fixtures";
-import { CONTEST_WEB_URL, FRIDAY_API_URL, FRIDAY_WEB_URL, TEST_API_JWT_SECRET, TEST_GITHUB_ID } from "./test-env";
+import { CONTEST_WEB_URL, FRIDAY_API_URL, FRIDAY_WEB_URL, TEST_API_JWT_SECRET, TEST_GITHUB_ID, WEB_URL } from "./test-env";
 
 // Contest (S-02, TASK-072): journey 3 (docs/02 › End-to-end journeys) at Thu 2026-10-08 10:00 PM ET,
 // on the contest servers (playwright.config.ts). Each test starts from the seeded state: `engine
@@ -495,10 +495,8 @@ test.describe("journey 4 at Fri 8:12 PM", () => {
 // TASK-082 AC-4: the default servers' clock (Sat 2:15 PM ET, playwright.config.ts) is after the
 // 12:00 PM kickoff of Purdue @ Ohio State, which the fixture has in progress, 3 to 24 in Q3 with
 // 9:12 left.
-const SATURDAY_WEB_URL = "http://127.0.0.1:3100";
-
 test.describe("journey 4 at Sat 2:15 PM", () => {
-  test.use({ baseURL: SATURDAY_WEB_URL });
+  test.use({ baseURL: WEB_URL });
 
   test("AC-4: Purdue @ Ohio State reads live, and its pick is behind, not lost", async ({ page }) => {
     await page.goto("/contest");
