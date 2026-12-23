@@ -4,7 +4,7 @@ Project section for `.claude/agents/ui-verifier.md`. The kit never ships or over
 
 ## Open `localhost`, not `127.0.0.1`
 
-Use `http://localhost:<port>` for the dev server, whatever `ui.baseUrl` resolves to. `next dev` refuses its `/_next/hmr` socket from `127.0.0.1`, so pages opened there never hydrate: links work, buttons and sheets do nothing, and the result is a false failure (TASK-093).
+Use `http://localhost:<port>` for the dev server, whatever `ui.baseUrl` resolves to, in the Sign-in steps too (a cookie is per host). `next dev` refuses its `/_next/hmr` socket from `127.0.0.1`, so pages opened there never hydrate: links work, buttons and sheets do nothing, and the result is a false failure (TASK-093).
 
 ## Sign-in
 

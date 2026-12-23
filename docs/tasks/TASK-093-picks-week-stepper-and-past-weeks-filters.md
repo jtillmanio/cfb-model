@@ -1,7 +1,7 @@
 ---
 id: TASK-093
 title: Step Picks through weeks and filter Past weeks
-status: In progress
+status: Review
 depends_on: [TASK-086]
 size: M
 model: sonnet
@@ -28,11 +28,11 @@ Picks can be stepped back and forward through the season's weeks, and its filter
 
 Each item names an observable result and an expected value or state.
 
-- [ ] AC-1: Given the fixture at Week 6, when the week control is stepped back, then `/picks` shows Week 5's picks and the URL carries `week=5` (expected: tab label "Week 5 · 15"; record strip unchanged because it is the season to date).
-- [ ] AC-2: Given Week 1, when the control is stepped back, then it is disabled (expected: no earlier week offered), and given the newest week, stepping forward is disabled.
-- [ ] AC-3: Given Past weeks, when "Tier C" is chosen, then each week group lists only its tier-C picks with a footer "N of M picks match filters" (expected: N and M equal the counts in the response; a group with none shows the no-match state).
-- [ ] AC-4: Given a filter set on Week, when the tab changes to Past weeks and back, then the filter is still applied (expected: the same chips are active).
-- [ ] AC-5: At 390, 768 and 1440 neither control adds sideways scroll and every control is at least 44px each way.
+- [x] AC-1: Given the fixture at Week 6, when the week control is stepped back, then `/picks` shows Week 5's picks and the URL carries `week=5` (expected: tab label "Week 5 · 15"; record strip unchanged because it is the season to date).
+- [x] AC-2: Given Week 1, when the control is stepped back, then it is disabled (expected: no earlier week offered), and given the newest week, stepping forward is disabled.
+- [x] AC-3: Given Past weeks, when "Tier C" is chosen, then each week group lists only its tier-C picks with a footer "N of M picks match filters" (expected: N and M equal the counts in the response; a group with none shows the no-match state).
+- [x] AC-4: Given a filter set on Week, when the tab changes to Past weeks and back, then the filter is still applied (expected: the same chips are active).
+- [x] AC-5: At 390, 768 and 1440 neither control adds sideways scroll and every control is at least 44px each way.
 
 ## Out of scope
 
@@ -57,7 +57,13 @@ Each item names an observable result and an expected value or state.
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Candidate decision: how Picks steps through weeks (the season's list on `/picks`' record statement, the shell's shared control at 44px) and shares its filters between tabs (layout state, one conference list); amends D-163 and D-191 → docs/decisions.md § new decision row (approved at plan)
+- Candidate decision: how Picks steps through weeks (the season's list on `/picks`' record statement, the shell's shared control at 44px) and shares its filters between tabs (layout state, one conference list); amends D-163 and D-191 → docs/decisions.md § D-197 (approved at plan)
+- The week box read "This week" over a stepped week's figures → not tracked: done in this PR (plan revision)
+- `next dev` doesn't hydrate pages opened at `127.0.0.1`, which gave the UI verifier a false failure; approved by the owner at close-out → .claude/project/ui-verifier.md § Open `localhost`, not `127.0.0.1` (fixed in this PR)
+- Picks' two empty states are worded for the coming week when reached on an earlier one → docs/tasks/TASK-109-picks-stepped-week-empty-states.md (new, Draft)
+- The development database is at migration `0005`, so the dev server's screens answer "Couldn't reach the server" → not tracked: already in docs/owner-checklist.md § Actions
+- `next dev` writes an untracked `web/AGENTS.md` (Next's upgrade reminders) → not tracked: deleted each time; harmless unless staged
+- The e2e AC-5 test doesn't open the phone's filter sheet → not tracked: the UI verifier measured it and every control is 44px
 
 ## Plan
 
@@ -82,7 +88,7 @@ Approved by the owner 2026-12-23, with the three choices below.
 - The conference chips come from all the response's picks, so the Week tab's chips may change.
 - The board's unfiltered footer on each past week is left out: no AC asks for it.
 
-**Files** (20, at the project's limit; * = not in Files likely touched)
+**Files** (20 as approved at plan, at the project's limit; 23 with the close-out revision below; * = not in Files likely touched)
 
 - `python/api/src/api/picks.py`, `python/api/tests/test_api_picks.py`: the weeks list and its tests
 - `web/lib/api-types.ts`: regenerated
@@ -111,7 +117,7 @@ Approved by the owner 2026-12-23, with the three choices below.
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 PASS → R2 PASS (after the revision) | Audit R1 PASS → R2 PASS | Spec R1 APPROVE → R2 APPROVE | Schema R1 APPROVE | UI R1 NOT RUN (dev database at 0005) → R1 on the test database PASS → R2 PASS
 
 ## Blocked
 
@@ -119,7 +125,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 2
+- Review rounds: 2
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 1
