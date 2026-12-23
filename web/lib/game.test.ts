@@ -322,27 +322,33 @@ describe("driversView (AC-1): Texas vs Oklahoma", () => {
     expect(view.subtitle).toBe("Why the model has Texas by 1.3");
   });
 
-  it("one row per driver in the response's order, with points from Texas's side and a running total", () => {
+  it("TASK-096 AC-2: rows by size, largest first, points from Texas's side and a running total", () => {
     expect(view.rows.map((r) => [r.label, r.points, r.running, r.team])).toEqual([
-      ["Home field (neutral site)", "0.0", "= 0.0", null],
-      ["Oklahoma pass offense vs Texas pass defense", "−1.6", "= −1.6", "OU"],
-      ["Texas pass offense vs Oklahoma pass defense", "+3.8", "= +2.2", "TEX"],
-      ["Oklahoma rush offense vs Texas rush defense", "−2.4", "= −0.2", "OU"],
+      ["Texas pass offense vs Oklahoma pass defense", "+3.8", "= +3.8", "TEX"],
+      ["Oklahoma rush offense vs Texas rush defense", "−2.4", "= +1.4", "OU"],
+      ["Oklahoma pass offense vs Texas pass defense", "−1.6", "= −0.2", "OU"],
       ["Texas rush offense vs Oklahoma rush defense", "+0.9", "= +0.7", "TEX"],
       ["Oklahoma offense vs Texas defense · success rate", "+0.4", "= +1.1", "TEX"],
       ["Texas offense vs Oklahoma defense · success rate", "+0.2", "= +1.3", "TEX"],
+      ["Home field (neutral site)", "0.0", "= +1.3", null],
     ]);
+  });
+
+  it("TASK-096 AC-2: rows of the same size keep the response's order", () => {
+    const row = (label: string, points: number) => ({ ...TEX_OU.drivers[0], kind: "other" as const, label, points });
+    const tied = driversView({ ...TEX_OU, drivers: [row("a", 1), row("b", -2), row("c", -1), row("d", 1)] })!;
+    expect(tied.rows.map((r) => r.label)).toEqual(["b", "a", "c", "d"]);
   });
 
   it("each bar starts where the last one ended; the last one ends on the margin", () => {
     expect(view.rows.map((r) => [r.before, r.after])).toEqual([
-      [0, 0],
-      [0, -1.6],
-      [-1.6, 2.2],
-      [2.2, -0.2],
+      [0, 3.8],
+      [3.8, 1.4],
+      [1.4, -0.2],
       [-0.2, 0.7],
       [0.7, 1.1],
       [1.1, 1.3],
+      [1.3, 1.3],
     ]);
     expect(view.rows.at(-1)!.after).toBeCloseTo(view.total.value, 9);
   });
@@ -357,7 +363,15 @@ describe("driversView (AC-1): Texas vs Oklahoma", () => {
     expect(view.plain).toContain("Texas pass offense vs Oklahoma pass defense (+3.8)");
     expect(view.plain).toContain("Oklahoma rush offense vs Texas rush defense (−2.4)");
     expect(view.plain).toContain("TEX −6.5");
-    expect(view.math).toContain("0.0 + 1.6 − 3.8 + 2.4 − 0.9 − 0.4 − 0.2 = −1.3");
+  });
+
+  it("TASK-096 AC-3: Show the math reads from the favourite's side and names it, in row order", () => {
+    expect(view.math).toContain(
+      "Positive helps Texas, negative helps Oklahoma: 3.8 − 2.4 − 1.6 + 0.9 + 0.4 + 0.2 + 0.0 = +1.3.",
+    );
+    expect(view.math).not.toContain("home − away");
+    // A home favourite: the home team is the positive side.
+    expect(driversView(withDrivers(PUR_OSU))!.math).toContain("Positive helps Ohio State, negative helps Purdue: ");
   });
 
   it("an away team's pick is drawn from the favourite's side when the model likes the home team", () => {
@@ -409,6 +423,26 @@ describe("distributionView (AC-2)", () => {
     expect(view.split!.parts.reduce((sum, p) => sum + p.pct, 0)).toBe(100);
   });
 
+  it("TASK-096 AC-1: each side's cover % and the axis title, from the response", () => {
+    // The underdog is the model's side: its % is the response's cover_prob, the favourite's its covers.
+    expect(view.sides).toEqual({
+      negative: { name: "OU covers", pct: "65%" },
+      positive: { name: "TEX covers", pct: "35%" },
+    });
+    expect(view.axisTitle).toBe("Final margin · Oklahoma wins ← → Texas wins");
+  });
+
+  it("TASK-096 AC-1: a favourite pick takes cover_prob; the underdog gets the rest of the split", () => {
+    const osu = distributionView(PUR_OSU)!;
+    const out = PUR_OSU.distribution!.outcomes!;
+    const percent = (p: number) => `${Math.round(p * 100)}%`;
+    expect(osu.sides).toEqual({
+      negative: { name: "PUR covers", pct: percent(out.underdog_wins + out.favorite_wins_without_covering) },
+      positive: { name: "OSU covers", pct: percent(PUR_OSU.model!.cover_prob!) },
+    });
+    expect(osu.axisTitle).toBe("Final margin · Purdue wins ← → Ohio State wins");
+  });
+
   it("an axis out to about 2.5σ either side, ticked in twenties here", () => {
     expect(view.domain).toEqual([-40, 40]);
     // At most four labels, so they stay apart on a 390 px card (Review R2).
@@ -428,6 +462,7 @@ describe("distributionView (AC-2)", () => {
     expect(view.positive).toBe("home");
     expect(view.market).toBeNull();
     expect(view.cover).toBeNull();
+    expect(view.sides).toBeNull();
     expect(view.split).toBeNull();
     expect(view.points.every((p) => p.cover === 0)).toBe(true);
     expect(view.model.label).toBe("Model CLEM by 34.0");

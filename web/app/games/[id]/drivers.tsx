@@ -10,7 +10,7 @@ import { Explain } from "./math-mode";
 
 // Prediction drivers (F-05; Game Detail Desktop / Mobile boards, Charts › waterfall): why the model
 // has the number it has. Each row is one thing that moved the margin, in points from the model's
-// favourite's side, in the order the response gives; in Waterfall each bar starts where the last one
+// favourite's side, largest first; in Waterfall each bar starts where the last one
 // ended and the last lands on Model margin, in Bars each starts at zero so sizes compare. Every bar
 // is the one neutral chart colour (D-071): direction is position and sign plus the "Helps …" chip,
 // never colour. The bars are a picture of the points beside them, so they are decorative.
@@ -156,6 +156,14 @@ export function Drivers({ view }: { view: DriversView }) {
         <span className="flex items-center gap-1.5">
           Helps {teams[reference].abbr} →
         </span>
+      </div>
+
+      <div data-slot="drivers-header" className={cn(GRID, "border-b border-border pb-1 text-caption text-muted-foreground")}>
+        <span>Matchup</span>
+        <span aria-hidden className="hidden md:block" />
+        <span className="w-14">Side</span>
+        <span className="w-11 text-right">Pts</span>
+        <span className="w-14 text-right">{mode === "waterfall" ? "Running" : ""}</span>
       </div>
 
       <ol className="flex flex-col divide-y divide-border">

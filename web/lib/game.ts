@@ -956,8 +956,10 @@ export function driversView(game: Game): DriversView | null {
   const names = abbrs(game);
   const reference: Side = model.pred_margin >= 0 ? "home" : "away";
   const flip = reference === "home" ? 1 : -1;
+  // Largest first, as the boards draw them; the sort is stable, so ties keep the response's order.
+  const drivers = [...game.drivers].sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
   let run = 0;
-  const rows: DriverRow[] = game.drivers.map((d) => {
+  const rows: DriverRow[] = drivers.map((d) => {
     const value = tidy(d.points * flip);
     const before = run;
     run = tidy(run + value);
@@ -986,7 +988,7 @@ export function driversView(game: Game): DriversView | null {
   const otherName = nameOf(game, other(reference));
   const lead = formatMargin(model.pred_margin);
   const even = lead === formatMargin(0);
-  const units = rows.filter((_, i) => game.drivers[i].kind !== "home_field");
+  const units = rows.filter((_, i) => drivers[i].kind !== "home_field");
   const top = units.filter((r) => r.value > 0).sort((a, b) => b.value - a.value)[0];
   const answer = units.filter((r) => r.value < 0).sort((a, b) => a.value - b.value)[0];
   const current = game.market.current_spread_home;
@@ -1000,15 +1002,16 @@ export function driversView(game: Game): DriversView | null {
     .filter((part) => part !== null)
     .join(" ");
 
-  const terms = game.drivers.map((d, i) => {
-    const text = formatMargin(Math.abs(d.points));
-    const negative = signed(d.points, 1).startsWith("−");
+  // The sum as the rows read: from the favourite's side, in their order.
+  const terms = rows.map((r, i) => {
+    const text = formatMargin(Math.abs(r.value));
+    const negative = r.points.startsWith("−");
     return i === 0 ? `${negative ? "−" : ""}${text}` : `${negative ? "−" : "+"} ${text}`;
   });
   const math =
-    `Each term is one stat's weight times one team's rating, minus the other team's, in points, ` +
-    `as ${game.home.school} minus ${game.away.school}: ${terms.join(" ")} = ${signed(model.pred_margin, 1)} ` +
-    `(home − away). Home field is part of the sum, and is 0.0 at a neutral site.`;
+    `Each term is one stat's weight times one team's rating, minus the other team's, in points. ` +
+    `Positive helps ${refName}, negative helps ${otherName}: ${terms.join(" ")} = ${signed(totalValue, 1)}. ` +
+    `Home field is part of the sum, and is 0.0 at a neutral site.`;
 
   return {
     reference,
@@ -1051,6 +1054,9 @@ export type SplitPart = {
   covering: boolean;
 };
 
+/** One side of the market line, labelled inside the curve: `OU covers`, `65%`. */
+export type SideLabel = { name: string; pct: string };
+
 export type DistributionView = {
   /** The market favourite's side (the model's when there is no line): the right of the axis. */
   positive: Side;
@@ -1061,6 +1067,10 @@ export type DistributionView = {
   model: { x: number; label: string };
   market: { x: number; label: string } | null;
   cover: { side: Side; team: string; text: string; pick: boolean } | null;
+  /** Each side's chance to cover, left and right of the market line; null with no model side. */
+  sides: { negative: SideLabel; positive: SideLabel } | null;
+  /** `Final margin · Oklahoma wins ← → Texas wins`. */
+  axisTitle: string;
   split: { parts: SplitPart[] } | null;
   caption: string;
   plain: string;
@@ -1128,6 +1138,7 @@ export function distributionView(game: Game): DistributionView | null {
 
   let split: DistributionView["split"] = null;
   let cover: DistributionView["cover"] = null;
+  let sides: DistributionView["sides"] = null;
   let caption: string;
   let plain: string;
   let math = `The margin (home − away) is ${
@@ -1162,6 +1173,14 @@ export function distributionView(game: Game): DistributionView | null {
       const n = formatCoverPct(model.cover_prob!);
       const team = nameOf(game, coverSide);
       cover = { side: coverSide, team, text: n, pick: model.tier !== null };
+      // The model's side reads The Number's cover %; the other reads the response's split.
+      const otherProb =
+        coverSide === fav ? out.underdog_wins + out.favorite_wins_without_covering : out.favorite_covers;
+      const label = (side: Side): SideLabel => ({
+        name: `${names[side]} covers`,
+        pct: side === coverSide ? n : formatCoverPct(otherProb),
+      });
+      sides = { negative: label(negative), positive: label(positive) };
       caption = `${team} covers in ${n} of outcomes.`;
       const detail =
         coverSide === dog
@@ -1189,6 +1208,8 @@ export function distributionView(game: Game): DistributionView | null {
     model: { x: centre, label: modelLabel },
     market,
     cover,
+    sides,
+    axisTitle: `Final margin · ${nameOf(game, negative)} wins ← → ${nameOf(game, positive)} wins`,
     split,
     caption,
     plain,

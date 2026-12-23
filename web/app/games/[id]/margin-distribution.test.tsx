@@ -65,6 +65,35 @@ describe("Projected margin (AC-2)", () => {
     );
   });
 
+  it("TASK-096 AC-1: each side's cover % inside the curve, on its side of the market line", () => {
+    const { card } = draw(TEX_OU);
+    const labels = [...card.querySelectorAll("[data-slot=side-label]")];
+    expect(labels.map((l) => [...l.querySelectorAll("tspan")].map((t) => t.textContent))).toEqual([
+      ["OU covers", "65%"],
+      ["TEX covers", "35%"],
+    ]);
+    const market = Number(card.querySelectorAll(".recharts-reference-line-line")[1].getAttribute("x1"));
+    const [left, right] = labels.map((l) => Number(l.getAttribute("x")));
+    expect(left).toBeLessThan(market);
+    expect(right).toBeGreaterThan(market);
+  });
+
+  it("TASK-096 AC-1: the axis title under the ticks, naming who wins each way", () => {
+    const { card } = draw(TEX_OU);
+    expect(card.querySelector("[data-slot=axis-title]")?.textContent).toBe(
+      "Final margin · Oklahoma wins ← → Texas wins",
+    );
+  });
+
+  it("TASK-096 AC-1: a side too narrow for its label leaves it to the bar", () => {
+    const base = distributionView(TEX_OU)!;
+    const view = { ...base, market: { ...base.market!, x: 36 } };
+    const { container } = render(<MarginDistribution view={view} size={SIZE} />);
+    expect([...container.querySelectorAll("[data-slot=side-label]")].map((l) => l.textContent)).toEqual([
+      "OU covers65%",
+    ]);
+  });
+
   it("the outcome bar has three parts that add up to 100%", () => {
     const { card } = draw(TEX_OU);
     const parts = [...card.querySelectorAll("[data-slot=split-part]")];
@@ -110,6 +139,7 @@ describe("Projected margin (AC-2)", () => {
     expect(card.querySelector("[data-slot=split-part]")).toBeNull();
     expect(card.querySelector("[data-slot=distribution-caption]")?.textContent).toContain("No sportsbook line");
     expect(card.querySelector("[data-cover]")).toBeNull();
+    expect(card.querySelector("[data-slot=side-label]")).toBeNull();
   });
 
   it("a game that isn't a pick shades in the neutral colour", () => {
