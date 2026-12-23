@@ -82,6 +82,11 @@ test("TASK-094 AC-2, AC-3: ATS beside W-L in the header, and Recent form vs the 
   // Below Line movement.
   const line = (await page.locator("[data-slot=line-movement]").boundingBox())!;
   expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(line.y + line.height);
+  // In the one column the Mobile board puts it after Unit matchup.
+  if (page.viewportSize()!.width < 1024) {
+    const units = (await page.locator("[data-slot=unit-matchup]").boundingBox())!;
+    expect((await card.boundingBox())!.y).toBeGreaterThanOrEqual(units.y + units.height);
+  }
 });
 
 test("TASK-094: Texas vs Oklahoma has no earlier games, and the sparkline names its days", async ({ page }) => {

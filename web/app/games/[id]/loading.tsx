@@ -4,7 +4,7 @@ import { GameFrame } from "./game-header";
 
 // Drawn at the loaded size inside the shell (Loading States board, Game Detail): the header's two
 // teams and kickoff, The Number's header row and five cells (two rows of two under the edge below
-// lg), the gap line, then the panels' cards (drivers, projected margin, Line movement, recent form, unit matchup)
+// lg), the gap line, then the panels' cards (drivers, projected margin, Line movement, unit matchup, recent form)
 // at about their heights. The shell's nav is real
 // and its data values are bars. With `wake`, the "Waking up the database…" note shows too
 // (page.tsx, after 1.5 s with no answer). The pulse stops under reduced motion.
@@ -95,16 +95,16 @@ export function GameLoading({ wake = false }: { wake?: boolean }) {
               <Bar className="h-52 w-full" />
               <Bar className="h-3.5 w-3/4" />
             </section>
+            <section className="flex flex-col gap-2.5 rounded-lg border bg-card px-4 pt-3.5 pb-4 lg:col-start-1 lg:row-span-3 lg:row-start-2">
+              <span className="text-body font-semibold">Unit matchup</span>
+              <Bar className="h-3 w-64" />
+              <Bar className="h-72 w-full" />
+            </section>
             <section className="flex flex-col gap-3 rounded-lg border bg-card px-4 pt-3.5 pb-4 lg:col-start-2 lg:row-start-3">
               <span className="text-body font-semibold">Recent form vs the spread</span>
               <Bar className="h-3 w-44" />
               <Bar className="h-32 w-full" />
               <Bar className="h-3.5 w-3/4" />
-            </section>
-            <section className="flex flex-col gap-2.5 rounded-lg border bg-card px-4 pt-3.5 pb-4 lg:col-start-1 lg:row-span-3 lg:row-start-2">
-              <span className="text-body font-semibold">Unit matchup</span>
-              <Bar className="h-3 w-64" />
-              <Bar className="h-72 w-full" />
             </section>
           </div>
         </div>
