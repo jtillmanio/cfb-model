@@ -1,7 +1,7 @@
 ---
 id: TASK-095
 title: Return pick rules from /performance
-status: In progress
+status: Review
 depends_on: [TASK-089]
 size: M
 model: sonnet
@@ -27,10 +27,10 @@ The Performance screen's tier table shows each tier's edge threshold ("edge ≥ 
 
 ## Acceptance criteria
 
-- [ ] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `GET /api/py/performance` returns the live model version's tier thresholds in a `rules` object, read from the version's stored rules and not constants in the endpoint (pytest asserts the values equal the stored ones).
-- [ ] AC-2: The tier table shows "edge ≥ <threshold>" under each tier letter, and a BACKTEST column with each tier's record and pick count from `backtest.pick_tiers`, both through `format.ts`, at 390 and 1440 px.
-- [ ] AC-3: With `rules` missing, no threshold is drawn; with `backtest` or its `pick_tiers` null, no BACKTEST column is drawn (never an empty column). With both missing, the table is drawn as before this task. (Reworded with the owner 2026-12-23: each addition shows on its own.)
-- [ ] AC-4: Still one API call per page; tokens only (`tokens-only.test.ts`); no hard-coded threshold in `web/` (a test scans for the tier edge values).
+- [x] AC-1: Given the seeded DB at Sat 2026-10-10 2:15 PM ET, `GET /api/py/performance` returns the live model version's tier thresholds in a `rules` object, read from the version's stored rules and not constants in the endpoint (pytest asserts the values equal the stored ones).
+- [x] AC-2: The tier table shows "edge ≥ <threshold>" under each tier letter, and a BACKTEST column with each tier's record and pick count from `backtest.pick_tiers`, both through `format.ts`, at 390 and 1440 px.
+- [x] AC-3: With `rules` missing, no threshold is drawn; with `backtest` or its `pick_tiers` null, no BACKTEST column is drawn (never an empty column). With both missing, the table is drawn as before this task. (Reworded with the owner 2026-12-23: each addition shows on its own.)
+- [x] AC-4: Still one API call per page; tokens only (`tokens-only.test.ts`); no hard-coded threshold in `web/` (a test scans for the tier edge values).
 
 ## Out of scope
 
@@ -53,8 +53,9 @@ The Performance screen's tier table shows each tier's edge threshold ("edge ≥ 
 
 _Work noticed during this task and deliberately left out. Each bullet ends `→ <path> § <section>` (where it was placed) or `→ not tracked: <reason>`. See `.claude/skills/track-follow-ups/classify.md`; the PR's Follow-ups section is copied from here._
 
-- Record how a tier's backtest record reaches the app: `pick_tiers` in the published summary, not a sum of `pick_buckets` (their ranges fit only the seeded model's tiers) → docs/decisions.md (approved at plan)
-- Publish v1.1's backtest only after this task merges: publishing the same runs again writes nothing, so an earlier summary would have no `pick_tiers` → docs/owner-checklist.md, the "Publish efficiency v1.1's backtest" item (approved at plan)
+- Record how a tier's backtest record reaches the app: `pick_tiers` in the published summary, not a sum of `pick_buckets` (their ranges fit only the seeded model's tiers) → docs/decisions.md § D-200 (approved at plan)
+- Publish v1.1's backtest only after this task merges and is released: publishing the same runs again writes nothing, so an earlier summary would have no `pick_tiers` → docs/owner-checklist.md § Actions (approved at plan)
+- `next dev` writes an untracked `web/AGENTS.md` (Next's agent-upgrade reminders) despite `agentRules: false` → not tracked: tooling noise in one dev-server run; by-path staging keeps it out
 
 ## Plan
 
@@ -97,7 +98,7 @@ Not in "Files likely touched": the engine files, the seed, the web fixture, `loa
 
 ## Review log
 
-_Filled by /implement-task. One line per round._
+Verify R1 FAIL(1: `this-week.spec.ts` phone skeleton height, a screen this task doesn't touch; passed alone) | Audit R1 CHANGES (AC-3 both-missing untested, edge scan missed live edges) → R2 PASS | Spec R1 CHANGES (3 follow-up lines) → R2 APPROVE | Schema R1 APPROVE (2 minor: publish after release; old test DBs need a rebuild) | UI R1 PASS
 
 ## Blocked
 
@@ -105,7 +106,7 @@ _Only if status is Blocked: what failed, what was tried, best hypothesis, decisi
 
 ## Metrics
 
-- Verify rounds:
-- Review rounds:
-- First-pass AC FAILs:
-- Plan revisions after approval:
+- Verify rounds: 1
+- Review rounds: 2
+- First-pass AC FAILs: 0
+- Plan revisions after approval: 1 (AC-3 reworded with the owner: each addition shows on its own)
