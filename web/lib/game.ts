@@ -221,12 +221,14 @@ function sparkDays(pulls: number[], zone: string): SparkDay[] {
     previous = key;
     const at = i / (pulls.length - 1);
     const left = at < DAY_LABEL / 2 ? at : at > 1 - DAY_LABEL / 2 ? at - DAY_LABEL : at - DAY_LABEL / 2;
-    if (out.length > 0 && left < ends.at(-1)!) {
+    if (key === latest) {
       // The first day's label stays: it says where the line starts.
-      if (key !== latest || out.length === 1) continue;
-      out.pop();
-      ends.pop();
+      while (out.length > 1 && left < ends.at(-1)!) {
+        out.pop();
+        ends.pop();
+      }
     }
+    if (out.length > 0 && left < ends.at(-1)!) continue;
     ends.push(left + DAY_LABEL);
     out.push({ at, label: weekdayOf(t, zone), latest: key === latest });
   }

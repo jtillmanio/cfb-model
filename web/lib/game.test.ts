@@ -554,4 +554,21 @@ describe("the Market sparkline's day labels", () => {
     expect(crowded.map((d) => d.label).slice(0, 2)).toEqual(["Sun", "Mon"]);
     expect(crowded.map((d) => d.label)).not.toContain("Tue");
   });
+
+  it("the newest day's label clears every label it would run into, not just the last", () => {
+    // Sun, Mon, Tue and Wed first pulled at 0, .73, .9 and .93 of the line.
+    const days = numberView({
+      ...TEX_OU,
+      market: {
+        ...TEX_OU.market,
+        snapshots: Array.from({ length: 101 }, (_, i) => ({
+          captured_at: new Date(
+            Date.UTC(2026, 9, i < 73 ? 4 : i < 90 ? 5 : i < 93 ? 6 : 7, 16, 0, i),
+          ).toISOString(),
+          spread_home: 7,
+        })),
+      },
+    }).market.days;
+    expect(days.map((d) => d.label)).toEqual(["Sun", "Wed"]);
+  });
 });
