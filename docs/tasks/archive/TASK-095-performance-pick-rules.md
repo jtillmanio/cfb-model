@@ -1,7 +1,7 @@
 ---
 id: TASK-095
 title: Return pick rules from /performance
-status: Review
+status: Done
 depends_on: [TASK-089]
 size: M
 model: sonnet
