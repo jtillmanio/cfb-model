@@ -441,6 +441,9 @@ describe("distributionView (AC-2)", () => {
       positive: { name: "OSU covers", pct: percent(PUR_OSU.model!.cover_prob!) },
     });
     expect(osu.axisTitle).toBe("Final margin · Purdue wins ← → Ohio State wins");
+    // The other side is read from the split, not worked out as 100 minus the model's.
+    const apart = distributionView({ ...PUR_OSU, model: { ...PUR_OSU.model!, cover_prob: 0.9 } })!;
+    expect(apart.sides).toEqual({ negative: osu.sides!.negative, positive: { name: "OSU covers", pct: "90%" } });
   });
 
   it("an axis out to about 2.5σ either side, ticked in twenties here", () => {
