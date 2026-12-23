@@ -13,7 +13,7 @@ const BAR = "animate-pulse rounded-sm bg-muted motion-reduce:animate-none";
 const BLOCK = "rounded-lg border bg-card p-3.5";
 
 /** The loaded tables' heights at 1440: tier, week, conference, favorite/underdog. */
-const TABLE_HEIGHTS = ["h-54", "h-80", "h-76", "h-44"];
+const TABLE_HEIGHTS = ["h-63", "h-80", "h-76", "h-44"];
 
 export function PerformanceLoading({ wake = false }: { wake?: boolean }) {
   return (

@@ -155,6 +155,23 @@ def test_publish_inserts_one_backtest_run_whose_numbers_are_metrics_compute_s(
             ("mae", "ats", "edge_trend", "consistency", "calibration"), expected.gates, strict=True
         )
     ]
+    assert [
+        (t["tier"], t["wins"], t["losses"], t["pushes"], t["picks"], t["win_pct"], t["roi"])
+        for t in stored["pick_tiers"]
+    ] == [
+        (
+            t.label,
+            t.record.wins,
+            t.record.losses,
+            t.record.pushes,
+            t.record.wins + t.record.losses + t.record.pushes,
+            t.record.win_pct,
+            t.record.roi,
+        )
+        for t in expected.pick_tiers
+    ]
+    assert [t["tier"] for t in stored["pick_tiers"]] == ["A", "B", "C"]
+    assert sum(t["picks"] for t in stored["pick_tiers"]) > 0
     assert sum(b["count"] for b in stored["calibration"]) > 0  # the fixture run grades games
     assert expected.picks.graded > 0
 
@@ -211,6 +228,28 @@ def test_the_summary_refuses_a_tally_that_disagrees_with_itself() -> None:
         PickBucket.model_validate({**record, "picks": 11, "roi": roi})
     with pytest.raises(ValidationError, match="win % or ROI"):
         PickBucket.model_validate({**record, "roi": 0.05})
+
+
+def _tier(tier: str) -> dict[str, Any]:
+    roi = (6 - 1.1 * 4) / (1.1 * 10)
+    return {"tier": tier, "picks": 10, "wins": 6, "losses": 4, "pushes": 0, "win_pct": 0.6,
+            "roi": roi}  # fmt: skip
+
+
+def test_a_summary_published_before_the_tier_records_still_parses() -> None:
+    """TASK-095: the stored rows without the field stay readable, as version 1."""
+    summary = _summary([])
+
+    assert summary.pick_tiers is None and summary.summary_version == 1
+
+
+def test_the_summary_refuses_a_tier_listed_twice() -> None:
+    stored = _summary([]).model_dump()
+
+    ok = BacktestSummary.model_validate({**stored, "pick_tiers": [_tier("A"), _tier("B")]})
+    assert ok.pick_tiers is not None and [t.tier for t in ok.pick_tiers] == ["A", "B"]
+    with pytest.raises(ValidationError, match="a tier appears twice"):
+        BacktestSummary.model_validate({**stored, "pick_tiers": [_tier("A"), _tier("A")]})
 
 
 def test_publishing_the_same_runs_again_writes_nothing(

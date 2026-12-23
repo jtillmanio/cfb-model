@@ -8,6 +8,7 @@ import {
   formatPoints,
   formatPrice,
   formatRecord,
+  formatThreshold,
   formatUnits,
   formatWinRate,
   signed,
@@ -473,6 +474,10 @@ export type BreakdownRow = {
   /** The units as a number for sums, and as the cell prints them. */
   unitsValue: number;
   units: Figure;
+  /** `edge ≥ 5.0`, under a tier's letter; null without pick rules and off the tier table. */
+  threshold: string | null;
+  /** The tier's backtest record and pick count (`56.3% · 241`); null when the column isn't drawn. */
+  backtest: string | null;
 };
 
 export type BreakdownTable = {
@@ -481,6 +486,8 @@ export type BreakdownTable = {
   head: string;
   rows: BreakdownRow[];
   note: string | null;
+  /** Whether the BACKTEST column is drawn: the tier table's, when the summary has tier records. */
+  backtest: boolean;
 };
 
 export type Breakdowns = {
@@ -516,6 +523,8 @@ function breakdownRow(key: string, label: string, tier: Tier | null, t: Tally, w
         : { text: signed(diff, 1), tone: toneOf(diff), share: Math.min(1, Math.abs(diff) / BAR_SPAN) },
     unitsValue: t.units,
     units: { text: formatUnits(t.units), tone: toneOf(t.units) },
+    threshold: null,
+    backtest: null,
   };
 }
 
@@ -557,13 +566,28 @@ function conferenceRows(rows: Row[], breakEven: number): { rows: BreakdownRow[];
   return { rows: out, others };
 }
 
+type BacktestTier = NonNullable<Backtest["pick_tiers"]>[number];
+
+/** A tier's backtest figure; `—` for a tier the summary doesn't list, or one with no graded pick. */
+function tierRecord(record: BacktestTier | undefined): string {
+  if (record === undefined || record.win_pct === null) return "—";
+  return `${formatWinRate(record.win_pct / 100)} · ${formatCount(record.picks)}`;
+}
+
 export function breakdownTables(data: Performance): Breakdowns {
   const even = data.break_even_pct;
   const several = data.seasons.length > 1;
 
-  const tiers = data.tiers.map((r) => {
+  // D-055: the thresholds are the response's rules; the records are the backtest's, never added
+  // to the live row beside them (D-071).
+  const records = data.backtest?.pick_tiers ?? null;
+  const tiers = data.tiers.map((r): BreakdownRow => {
     const tier = r.key === "A" || r.key === "B" || r.key === "C" ? r.key : null;
-    return fromRow(r.key ?? "none", tier ?? "No tier", tier, r, even);
+    return {
+      ...fromRow(r.key ?? "none", tier ?? "No tier", tier, r, even),
+      threshold: tier === null || data.rules === null ? null : `edge ≥ ${formatThreshold(data.rules.tiers[tier])}`,
+      backtest: records === null ? null : tierRecord(records.find((t) => t.tier === tier)),
+    };
   });
   const weeks = data.weeks.map((w) => {
     const name = weekName(w.season_type, w.week);
@@ -588,10 +612,16 @@ export function breakdownTables(data: Performance): Breakdowns {
 
   return {
     caption: `Bar = win % vs break-even ${formatWinRate(even / 100)}, ±${formatCount(BAR_SPAN)} pts. ${formatCount(small)} of ${formatCount(all.length)} splits have under ${formatCount(SMALL_SPLIT)} picks: read them as noise until the season fills in.`,
-    tiers: { title: "By tier", head: "Tier", rows: tiers, note: null },
-    weeks: { title: "By week of season", head: "Week", rows: weeks, note: null },
-    conferences: { title: "By conference", head: "Conference", rows: conf.rows, note: confNote === "" ? null : confNote },
-    sides: { title: "Favorite vs underdog", head: "Side", rows: sides, note: null },
+    tiers: { title: "By tier", head: "Tier", rows: tiers, note: null, backtest: records !== null },
+    weeks: { title: "By week of season", head: "Week", rows: weeks, note: null, backtest: false },
+    conferences: {
+      title: "By conference",
+      head: "Conference",
+      rows: conf.rows,
+      note: confNote === "" ? null : confNote,
+      backtest: false,
+    },
+    sides: { title: "Favorite vs underdog", head: "Side", rows: sides, note: null, backtest: false },
   };
 }
 

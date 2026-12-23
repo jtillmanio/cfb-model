@@ -307,6 +307,47 @@ describe("Breakdown tables (AC-4)", () => {
     expect(cTier.className).toContain("bg-neg");
   });
 
+  it("shows each tier's threshold under its letter and its backtest record in a dashed column (TASK-095)", () => {
+    const c = draw();
+    const tier = c.querySelector("[data-breakdown=tier]") as HTMLElement;
+    const headers = within(tier.querySelector("thead") as HTMLElement).getAllByRole("columnheader");
+    expect(headers.at(-1)?.textContent).toBe("BACKTEST");
+    expect(headers.at(-1)?.querySelector("[class*=border-dashed]")).not.toBeNull();
+    const a = tier.querySelector("[data-row=A]") as HTMLElement;
+    expect(a.querySelector("[data-cell=threshold]")?.textContent).toBe("edge ≥ 5.0");
+    expect(a.querySelector("[data-cell=backtest]")?.textContent).toBe("56.3% · 241");
+    const card = tier.querySelector("[data-card=A]") as HTMLElement;
+    expect(card.querySelector("[data-cell=threshold]")?.textContent).toBe("edge ≥ 5.0");
+    expect(card.querySelector("[data-cell=backtest]")?.textContent).toBe("BACKTEST 56.3% · 241");
+    expect(c.querySelector("[data-breakdown=week] [data-cell=backtest]")).toBeNull();
+    expect(c.querySelector("[data-breakdown=week]")?.textContent).not.toContain("BACKTEST");
+  });
+
+  it("leaves out what the response lacks, with no empty column (TASK-095 AC-3)", () => {
+    const { container: noRules } = render(
+      <BreakdownTables tables={breakdownTables({ ...PERFORMANCE, rules: null })} scope="2026" />,
+    );
+    expect(noRules.querySelector("[data-cell=threshold]")).toBeNull();
+    expect(noRules.querySelector("[data-breakdown=tier] [data-cell=backtest]")).not.toBeNull();
+    cleanup();
+
+    const { container } = render(<BreakdownTables tables={breakdownTables({ ...PERFORMANCE, backtest: null })} scope="2026" />);
+    const tier = container.querySelector("[data-breakdown=tier]") as HTMLElement;
+    expect(tier.querySelector("[data-cell=backtest]")).toBeNull();
+    expect(tier.textContent).not.toContain("BACKTEST");
+    expect(within(tier.querySelector("thead") as HTMLElement).getAllByRole("columnheader")).toHaveLength(5);
+    expect(tier.querySelector("[data-row=A]")?.children).toHaveLength(5);
+    cleanup();
+
+    const { container: neither } = render(
+      <BreakdownTables tables={breakdownTables({ ...PERFORMANCE, rules: null, backtest: null })} scope="2026" />,
+    );
+    const bare = neither.querySelector("[data-breakdown=tier]") as HTMLElement;
+    expect(bare.querySelector("[data-cell=threshold], [data-cell=backtest]")).toBeNull();
+    expect(bare.textContent).not.toContain("BACKTEST");
+    expect(within(bare.querySelector("thead") as HTMLElement).getAllByRole("columnheader")).toHaveLength(5);
+  });
+
   it("says a split has no picks yet instead of an empty table", () => {
     const empty = breakdownTables({ ...PERFORMANCE, sides: [] });
     const { container } = render(<BreakdownTables tables={empty} scope="2026" />);

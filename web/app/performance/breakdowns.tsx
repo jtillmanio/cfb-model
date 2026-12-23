@@ -44,9 +44,21 @@ function Label({ row }: { row: BreakdownRow }) {
   ) : (
     <span className="inline-flex items-center gap-2 font-medium">
       <TierBadge tier={row.tier} />
-      Tier {row.tier}
+      <span className="flex flex-col">
+        Tier {row.tier}
+        {row.threshold !== null && (
+          <span data-cell="threshold" className="text-caption font-normal whitespace-nowrap text-muted-foreground">
+            {row.threshold}
+          </span>
+        )}
+      </span>
     </span>
   );
+}
+
+/** The dashed label every backtest figure carries, so it never reads as a live one (D-071). */
+function BacktestLabel() {
+  return <span className="rounded-sm border border-dashed border-input px-1 text-caption font-semibold tracking-wide">BACKTEST</span>;
 }
 
 function Table({ table, picks }: { table: BreakdownTable; picks: boolean }) {
@@ -87,6 +99,11 @@ function Table({ table, picks }: { table: BreakdownTable; picks: boolean }) {
                 <th scope="col" className="py-2 text-right font-medium">
                   Units
                 </th>
+                {table.backtest && (
+                  <th scope="col" className="py-2 pl-3 text-right font-medium">
+                    <BacktestLabel />
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -108,6 +125,11 @@ function Table({ table, picks }: { table: BreakdownTable; picks: boolean }) {
                   <td data-cell="units" className={cn("py-2.5 text-right font-semibold", TONE[row.units.tone === "muted" ? "ink" : row.units.tone])}>
                     {row.units.text}
                   </td>
+                  {table.backtest && (
+                    <td data-cell="backtest" className="py-2.5 pl-3 text-right whitespace-nowrap text-muted-foreground">
+                      {row.backtest}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -132,6 +154,11 @@ function Table({ table, picks }: { table: BreakdownTable; picks: boolean }) {
                   {picks && <span>{formatCount(row.picks)} picks</span>}
                 </span>
                 <VsBreakEven row={row} />
+                {table.backtest && (
+                  <span data-cell="backtest" className="flex items-center gap-2 text-label text-muted-foreground">
+                    <BacktestLabel /> {row.backtest}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

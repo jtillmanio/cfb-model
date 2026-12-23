@@ -558,6 +558,7 @@ class Metrics:
     calibration: Calibration
     opening: OpeningLine
     pick_buckets: tuple[Bucket, ...]
+    pick_tiers: tuple[Bucket, ...]  # A, B, C: the picks by the tier the rules gave them
     contest: Contest
     win_probability: WinProbability
     breakdowns: tuple[Breakdown, ...]
@@ -737,6 +738,10 @@ def compute(
             math.fsum(clvs) / len(clvs) if clvs else None,
         ),
         pick_buckets=buckets(((g.edge, g.result) for g in picked), PICK_BUCKETS, below="Under 2.5"),
+        pick_tiers=tuple(
+            Bucket(tier, Record.of(g.result for g in picked if g.pick and g.pick.tier == tier))
+            for tier in ("A", "B", "C")
+        ),
         contest=contest(games),
         win_probability=win_probability_score(games),
         breakdowns=tuple(breakdowns),

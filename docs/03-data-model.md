@@ -206,6 +206,7 @@ A **backtest run's `metrics`** is an `engine.core.BacktestSummary` (TASK-084, D-
 | `holdout` | the holdout run, in the same shape; `null` when none was published |
 | `accuracy` | the validation run's `games`, `mae` and `closing_mae` (the closing line's own MAE) |
 | `pick_buckets` | by edge, display only (D-077): `label`, `picks`, `wins`, `losses`, `pushes`, `win_pct`, `roi` |
+| `pick_tiers` | the picks by the tier the spec's rules gave them (`tier`: `A`, `B`, `C`, each with the same fields as a bucket); a pick under tier C is in none. Null on a summary published before TASK-095 |
 | `calibration` | seven bins, 50–52.5% … 65%+ (D-132): `low`, `high` (`null` for 65%+), `count` (games, pushes out), `predicted` (the bin's mean displayed cover probability), `hit_rate`; the last two `null` in an empty bin |
 | `gates` | each `key` (`mae`, `ats`, `edge_trend`, `consistency`, `calibration`, then `holdout` from the holdout run), `name`, `status` (`pass`, `fail` or `n/a`) and `detail` |
 

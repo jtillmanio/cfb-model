@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -112,6 +115,94 @@ describe("statusLine", () => {
 
   it("is a note about the first pick with no live picks", () => {
     expect(statusLine(NO_LIVE)).toBe("No live picks yet");
+  });
+});
+
+// TASK-095: the tier table's thresholds and backtest records, the response's through format.ts.
+describe("the tier table's rules and backtest (TASK-095)", () => {
+  const tiersOf = (data: Performance) => breakdownTables(data).tiers;
+  const shown = (data: Performance) => tiersOf(data).rows.map((r) => [r.threshold, r.backtest]);
+
+  it("gives each tier its threshold and its backtest record and pick count (AC-2)", () => {
+    expect(shown(PERFORMANCE)).toEqual([
+      ["edge ≥ 5.0", "56.3% · 241"],
+      ["edge ≥ 3.5", "54.3% · 431"],
+      ["edge ≥ 2.5", "52.9% · 512"],
+    ]);
+    expect(tiersOf(PERFORMANCE).backtest).toBe(true);
+  });
+
+  it("prints whatever thresholds and counts the response sends (AC-4)", () => {
+    const other: Performance = {
+      ...PERFORMANCE,
+      rules: { min_edge_pts: 8, min_prob: 0.55, tiers: { A: 11, B: 9, C: 6 } },
+      backtest: {
+        ...PERFORMANCE.backtest!,
+        pick_tiers: [{ tier: "A", picks: 1234, wins: 700, losses: 530, pushes: 4, win_pct: 56.9, roi_pct: 8.6 }],
+      },
+    };
+    expect(shown(other)).toEqual([
+      ["edge ≥ 11.0", "56.9% · 1,234"],
+      ["edge ≥ 9.0", "—"],
+      ["edge ≥ 6.0", "—"],
+    ]);
+  });
+
+  it("draws each addition on its own, and no column without the records (AC-3)", () => {
+    const noRules: Performance = { ...PERFORMANCE, rules: null };
+    expect(shown(noRules).map((r) => r[0])).toEqual([null, null, null]);
+    expect(tiersOf(noRules).backtest).toBe(true);
+
+    const noBacktest: Performance = { ...PERFORMANCE, backtest: null };
+    const noRecords: Performance = { ...PERFORMANCE, backtest: { ...PERFORMANCE.backtest!, pick_tiers: null } };
+    for (const data of [noBacktest, noRecords]) {
+      expect(tiersOf(data).backtest).toBe(false);
+      expect(shown(data)).toEqual([
+        ["edge ≥ 5.0", null],
+        ["edge ≥ 3.5", null],
+        ["edge ≥ 2.5", null],
+      ]);
+    }
+  });
+
+  it("draws the tier table as before with both missing (AC-3)", () => {
+    const noRecords = { ...PERFORMANCE.backtest!, pick_tiers: null };
+    for (const backtest of [null, noRecords]) {
+      const data: Performance = { ...PERFORMANCE, rules: null, backtest };
+      expect(tiersOf(data).backtest).toBe(false);
+      expect(shown(data)).toEqual([
+        [null, null],
+        [null, null],
+        [null, null],
+      ]);
+    }
+  });
+
+  it("gives no other table, and no untiered pick, a threshold or a record", () => {
+    const tables = breakdownTables({ ...PERFORMANCE, tiers: [{ ...PERFORMANCE.tiers[0], key: null }] });
+    for (const table of [tables.weeks, tables.conferences, tables.sides]) {
+      expect(table.backtest).toBe(false);
+      expect(table.rows.every((r) => r.threshold === null && r.backtest === null)).toBe(true);
+    }
+    expect(tables.tiers.rows[0]).toMatchObject({ threshold: null, backtest: "—" });
+  });
+
+  // The seeded model's tier edges and the live one's: none may be written into the screen. The
+  // other files of web/ use 2.5 and 3.5 as SVG sizes, so the scan is of the two that draw tiers.
+  it("writes no tier edge into the files that draw the tier table (AC-4)", () => {
+    // A decimal edge of either model; a number compared against an edge or a tier, or written into a
+    // tier map (bare 9, 6 or 11 are class names and sizes); and a written-out "edge ≥ x".
+    const EDGE = /(?<![\w.-])(?:5\.0|3\.5|2\.5|11\.0|9\.0|6\.0)(?![\w.])|(?:edge\w*|\.[ABC])\s*[<>]=?\s*\d|\b[ABC]\s*:\s*\d|edge\s*≥\s*\d/;
+    const samples = ["tiers.A >= 5", "const c = 2.5;", "{ A: 11, B: 9, C: 6 }", "edge >= 9", "t.C > 6", "const t = 6.0;", "edge ≥ 11"];
+    expect(samples.filter((s) => !EDGE.test(s))).toEqual([]);
+    for (const file of ["lib/performance.ts", "app/performance/breakdowns.tsx"]) {
+      const code = readFileSync(resolve(process.cwd(), file), "utf8")
+        .split("\n")
+        .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+        .join("\n")
+        .replace(/className=\{?cn\([^)]*\)\}?|className="[^"]*"/g, "");
+      expect(EDGE.exec(code)?.[0] ?? null, file).toBeNull();
+    }
   });
 });
 

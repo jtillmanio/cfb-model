@@ -148,6 +148,11 @@
           {"picks": 176, "wins": 98, "losses": 77, "pushes": 1, "win_pct": 0.56, "roi": 0.06909090909090906, "label": "5.0–7.0"},
           {"picks": 65, "wins": 37, "losses": 28, "pushes": 0, "win_pct": 0.5692307692307692, "roi": 0.08671328671328665, "label": "7.0+"}
         ],
+        "pick_tiers": [
+          {"tier": "A", "picks": 241, "wins": 135, "losses": 105, "pushes": 1, "win_pct": 0.5625, "roi": 0.07386363636363631},
+          {"tier": "B", "picks": 431, "wins": 233, "losses": 196, "pushes": 2, "win_pct": 0.5431235431235432, "roi": 0.03687221869040046},
+          {"tier": "C", "picks": 512, "wins": 270, "losses": 240, "pushes": 2, "win_pct": 0.5294117647058824, "roi": 0.0106951871657754}
+        ],
         "calibration": [
           {"low": 0.5, "high": 0.525, "count": 0, "predicted": null, "hit_rate": null},
           {"low": 0.525, "high": 0.55, "count": 1450, "predicted": 0.525, "hit_rate": 0.52},
@@ -187,6 +192,11 @@
           {"picks": 433, "wins": 236, "losses": 195, "pushes": 2, "win_pct": 0.5475638051044084, "roi": 0.04534908247205225, "label": "3.5–5.0"},
           {"picks": 177, "wins": 100, "losses": 77, "pushes": 0, "win_pct": 0.5649717514124294, "roi": 0.07858243451463788, "label": "5.0–7.0"},
           {"picks": 65, "wins": 37, "losses": 28, "pushes": 0, "win_pct": 0.5692307692307692, "roi": 0.08671328671328665, "label": "7.0+"}
+        ],
+        "pick_tiers": [
+          {"tier": "A", "picks": 242, "wins": 137, "losses": 105, "pushes": 0, "win_pct": 0.5661157024793388, "roi": 0.08076634109691955},
+          {"tier": "B", "picks": 433, "wins": 236, "losses": 195, "pushes": 2, "win_pct": 0.5475638051044084, "roi": 0.04534908247205225},
+          {"tier": "C", "picks": 515, "wins": 272, "losses": 241, "pushes": 2, "win_pct": 0.530214424951267, "roi": 0.012227538543327976}
         ],
         "calibration": [
           {"low": 0.5, "high": 0.525, "count": 0, "predicted": null, "hit_rate": null},

@@ -1,8 +1,10 @@
 """Performance (TASK-088, S-08): the shown version's live record and its breakdowns, and, kept
-apart and never added in, its published backtest (D-071, D-189). One wave of `QUERIES`, three for
-a season and two all-time (docs/02-architecture.md › Non-functional requirements: ≤ 6).
+apart and never added in, its published backtest (D-071, D-189). One wave of `QUERIES`, four for
+a season and three all-time (docs/02-architecture.md › Non-functional requirements: ≤ 6).
 
 - **Version:** the shell's shown version (D-156), whichever season is asked.
+- **Rules:** that version's pick rules (D-055), resolved as `/slate` resolves them with the newest
+  succeeded weekly run's choices; None when its spec tunes a pick setting that run left unresolved.
 - **Season:** the one asked, else the shell's (the coming week's; in the off-season the season
   just ended). Asked with `through` (a season type and week), only that season's weeks up to it
   count; otherwise every week with picks.
@@ -40,12 +42,12 @@ from engine.core.backtest_summary import RunRecord, Tally
 
 from . import shell
 from .shell import ShellOut
-from .slate import SeasonType
+from .slate import SeasonType, SlateRulesOut, _rules, _rules_out
 from .wave import Query
 
 Scope = Literal["season", "all"]
 Through = tuple[SeasonType, int]
-QUERIES = ("shell", "record", "picks")
+QUERIES = ("shell", "record", "picks", "rules")
 PRICE = -110  # market picks are priced at −110 (D-132)
 
 _TIERS = ("A", "B", "C", None)
@@ -115,6 +117,10 @@ class BacktestBucketOut(BacktestTallyOut):
     label: str
 
 
+class BacktestTierOut(BacktestTallyOut):
+    tier: Literal["A", "B", "C"]
+
+
 class CalibrationBinOut(BaseModel):
     low_pct: float
     high_pct: float | None  # None: the top bin, 65%+
@@ -138,6 +144,7 @@ class BacktestOut(BaseModel):
     holdout: BacktestRunOut | None  # None: the version has no holdout run (v1.1's)
     accuracy: BacktestAccuracyOut  # the validation run's
     pick_buckets: list[BacktestBucketOut]
+    pick_tiers: list[BacktestTierOut] | None  # None: published before the field (TASK-095)
     calibration: list[CalibrationBinOut]
     gates: list[GateOut]
     calibrated: bool  # the calibration gate passed
@@ -157,6 +164,7 @@ class PerformanceOut(BaseModel):
     conferences: list[PerfRowOut]  # most picks first, no conference last
     sides: list[PerfRowOut]  # favorite, underdog, then pick'em when it has picks
     backtest: BacktestOut | None
+    rules: SlateRulesOut | None  # the shown version's pick rules (D-055)
     shell: ShellOut
 
 
@@ -253,6 +261,27 @@ ALL_PICKS_SQL = text(
 )
 
 
+# The shown version's spec and its newest succeeded weekly run's fitted params, whose choices
+# resolve a tuned pick setting. A version with no run keeps its row.
+RULES_SQL = text(
+    f"""{_PREFIX}
+    SELECT v.spec, r.fitted_params
+    FROM shown s
+    JOIN model_versions v ON v.id = s.id
+    LEFT JOIN LATERAL (
+        SELECT fitted_params
+        FROM model_runs
+        WHERE model_version_id = v.id
+            AND run_type = 'scheduled'
+            AND status = 'succeeded'
+            AND finished_at <= :now
+        ORDER BY finished_at DESC, id DESC
+        LIMIT 1
+    ) r ON true
+    """
+)
+
+
 def queries(
     now: datetime,
     sport: str = shell.SPORT,
@@ -261,7 +290,7 @@ def queries(
     scope: Scope = "season",
 ) -> dict[str, Query]:
     """The wave's statements by name: the shell, and for a season `model_record`'s rows; the
-    picks either way."""
+    picks and the pick rules either way."""
     season_type, week = through if through is not None else (None, None)
     params = {"now": now, "sport": sport, "season": season, "season_type": season_type,
               "week": week}  # fmt: skip
@@ -271,6 +300,7 @@ def queries(
         found["picks"] = (SEASON_PICKS_SQL, params)
     else:
         found["picks"] = (ALL_PICKS_SQL, params)
+    found["rules"] = (RULES_SQL, params)
     return found
 
 
@@ -440,6 +470,9 @@ def backtest_from(summary: BacktestSummary | None) -> BacktestOut | None:
         pick_buckets=[
             BacktestBucketOut(label=b.label, **_backtest_tally(b)) for b in summary.pick_buckets
         ],
+        pick_tiers=None
+        if summary.pick_tiers is None
+        else [BacktestTierOut(tier=t.tier, **_backtest_tally(t)) for t in summary.pick_tiers],
         calibration=[
             CalibrationBinOut(
                 low_pct=100 * b.low,
@@ -496,6 +529,9 @@ def performance_from(
         tiers = {k: t.fields() for k, t in _tallies(picks, lambda r: r.tier).items()}
         buckets = {k: t.fields() for k, t in _tallies(picks, lambda r: r.edge_bucket).items()}
 
+    version = found["rules"][0] if found["rules"] else None
+    rules = _rules(version.spec, version.fitted_params or {}) if version else None
+
     return PerformanceOut(
         scope=scope,
         season=asked,
@@ -510,6 +546,7 @@ def performance_from(
         conferences=_conferences(picks),
         sides=_rows(sides, _SIDES),
         backtest=backtest_from(shell._summary(shell_row.backtest_metrics)),
+        rules=_rules_out(rules),
         shell=shell_out,
     )
 
